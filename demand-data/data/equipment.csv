@@ -1,0 +1,26 @@
+equipment_id,equipment_type,model
+PC-001,PC,Dell OptiPlex 7090 Micro
+PC-002,PC,Dell OptiPlex 7090 Micro
+PC-003,PC,Dell OptiPlex 7090 Micro
+PC-004,PC,Dell OptiPlex 7090 Micro
+LAP-001,LAP,HP ProBook 450 G8
+LAP-002,LAP,HP ProBook 450 G8
+LAP-003,LAP,HP ProBook 450 G8
+LAP-004,LAP,HP ProBook 450 G8
+PRN-001,PRN,Creality Ender-3
+PRN-002,PRN,Creality Ender-3
+PRN-003,PRN,Creality Ender-3
+ROB-001,ROB,TurtleBot3 Burger
+ROB-002,ROB,TurtleBot3 Burger
+ARD-001,ARD,Arduino UNO R3
+ARD-002,ARD,Arduino UNO R3
+ARD-003,ARD,Arduino UNO R3
+ARD-004,ARD,Arduino UNO R3
+ARD-005,ARD,Arduino UNO R3
+RPI-001,RPI,Raspberry Pi 4 Model B
+RPI-002,RPI,Raspberry Pi 4 Model B
+RPI-003,RPI,Raspberry Pi 4 Model B
+RPI-004,RPI,Raspberry Pi 4 Model B
+MUL-001,MUL,Fluke 115
+MUL-002,MUL,Fluke 115
+MUL-003,MUL,Fluke 115

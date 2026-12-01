@@ -1,0 +1,23 @@
+{
+  "seed": 42,
+  "start_date": "2024-09-01",
+  "end_date": "2026-08-31",
+  "open_hour": 8,
+  "close_hour": 20,
+  "max_days_ahead": 60,
+  "weekday_factors": [1.05, 1.12, 1.15, 1.08, 0.78, 0.23, 0.16],
+  "deadlines": ["05-25", "12-15"],
+  "deadline_window_days": 30,
+  "dispersion": 20,
+  "maintenance_probability": 0.012,
+  "maintenance_max_days": 3,
+  "equipment": {
+    "PC":  {"model": "Dell OptiPlex 7090 Micro", "units": 4, "base_demand": 25, "exam_factor": 1.05, "deadline_boost": 0.50, "growth": 0.08},
+    "LAP": {"model": "HP ProBook 450 G8", "units": 4, "base_demand": 27, "exam_factor": 1.15, "deadline_boost": 0.45, "growth": 0.10},
+    "PRN": {"model": "Creality Ender-3", "units": 3, "base_demand": 20, "exam_factor": 0.65, "deadline_boost": 1.05, "growth": 0.12},
+    "ROB": {"model": "TurtleBot3 Burger", "units": 2, "base_demand": 13, "exam_factor": 0.50, "deadline_boost": 0.70, "growth": 0.05},
+    "ARD": {"model": "Arduino UNO R3", "units": 5, "base_demand": 28, "exam_factor": 0.60, "deadline_boost": 0.65, "growth": 0.06},
+    "RPI": {"model": "Raspberry Pi 4 Model B", "units": 4, "base_demand": 22, "exam_factor": 0.70, "deadline_boost": 0.80, "growth": 0.10},
+    "MUL": {"model": "Fluke 115", "units": 3, "base_demand": 12, "exam_factor": 0.55, "deadline_boost": 0.30, "growth": 0.02}
+  }
+}

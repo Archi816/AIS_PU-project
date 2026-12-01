@@ -3,8 +3,11 @@
 # .NET build output
 # Downloaded full documents (rebuildable cache)
 # Local IDE state
-# Local catalog runtime files
-# Local configuration and credentials
+.vs/
+*.user
+*.suo
+.vscode/
+
 # Python environments and generated files
 *.py[cod]
 *.suo
