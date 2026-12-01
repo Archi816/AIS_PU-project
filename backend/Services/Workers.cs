@@ -4,9 +4,12 @@ using Microsoft.Extensions.Options;
 
 namespace Lems;
 
+public record DemandForecastDevice(string EquipmentId, string EquipmentType);
+public sealed record AiServiceResponse(int StatusCode, string Json);
+
 /// <summary>
-/// Client for the team's Python AI service (ai-service/, contract: ai-service/API_CONTRACT.md v0.7.0).
-/// POST {BaseUrl}/api/v1/maintenance/analyze with header X-Service-Key.
+/// Client for the team's Python AI service (ai-service/, contract: ai-service/API_CONTRACT.md v0.8.0).
+/// Uses X-Service-Key for maintenance analysis and local demand forecasting.
 /// Always returns JSON text to store with the repair request:
 ///   { "ok": true,  "report": { ...the service's report... } }
 ///   { "ok": false, "code": "MODEL_UNAVAILABLE", "message": "..." }
@@ -58,6 +61,77 @@ public class AiClient(IHttpClientFactory factory, IConfiguration cfg, ILogger<Ai
             log.LogWarning("AI service unreachable: {Msg}", ex.Message);
             return Fail("AI_UNREACHABLE", "The AI service could not be reached.");
         }
+    }
+
+    public async Task<AiServiceResponse> ForecastAsync(
+        IReadOnlyCollection<DemandForecastDevice> equipment,
+        DateOnly startDate,
+        int days,
+        CancellationToken cancellationToken)
+    {
+        var key = cfg["AiService:ServiceKey"];
+        if (string.IsNullOrWhiteSpace(key))
+            return new(503, ErrorJson("SERVICE_NOT_CONFIGURED", "AiService:ServiceKey is not set in the backend configuration."));
+
+        try
+        {
+            var client = factory.CreateClient("ai");
+            using var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/demand/forecast");
+            req.Headers.Add("X-Service-Key", key);
+            req.Content = JsonContent.Create(new
+            {
+                equipment = equipment.Select(e => new
+                {
+                    equipment_id = e.EquipmentId,
+                    equipment_type = e.EquipmentType
+                }),
+                start_date = startDate,
+                days
+            });
+            using var resp = await client.SendAsync(req, cancellationToken);
+            var body = await resp.Content.ReadAsStringAsync(cancellationToken);
+            if (resp.IsSuccessStatusCode)
+            {
+                try
+                {
+                    using var _ = JsonDocument.Parse(body);
+                    return new((int)resp.StatusCode, body);
+                }
+                catch (JsonException)
+                {
+                    log.LogWarning("AI demand forecast returned invalid JSON");
+                    return new(502, ErrorJson("INVALID_AI_RESPONSE", "The AI service returned an invalid response."));
+                }
+            }
+
+            return new((int)resp.StatusCode, ErrorJsonFromService(body, $"HTTP_{(int)resp.StatusCode}"));
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            log.LogWarning("AI demand forecast timed out");
+            return new(504, ErrorJson("AI_TIMEOUT", "The AI service did not answer in time."));
+        }
+        catch (HttpRequestException ex)
+        {
+            log.LogWarning("AI demand forecast service unreachable: {Msg}", ex.Message);
+            return new(503, ErrorJson("AI_UNREACHABLE", "The AI service could not be reached."));
+        }
+    }
+
+    static string ErrorJson(string code, string message) =>
+        JsonSerializer.Serialize(new { error = new { code, message } });
+
+    static string ErrorJsonFromService(string body, string fallbackCode)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("error", out _))
+                return body;
+        }
+        catch (JsonException) { }
+        return ErrorJson(fallbackCode, "The AI service could not complete the forecast request.");
     }
 }
 

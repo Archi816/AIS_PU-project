@@ -8,6 +8,8 @@ psycopg[binary]==3.3.6
 httpx==0.28.1
 pydantic==2.13.5
 numpy==2.5.4
+pandas==3.1.0
+scikit-learn==1.6.1
 beautifulsoup4==4.15.0
 pypdf==6.21.3
 fonttools==4.68.0

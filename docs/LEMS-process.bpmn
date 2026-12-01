@@ -1,0 +1,1435 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0" xmlns:color="http://www.omg.org/spec/BPMN/non-normative/color/1.0" id="Definitions_LEMS" targetNamespace="http://bpmn.io/schema/bpmn" exporter="bpmn-js (https://demo.bpmn.io)" exporterVersion="18.33.1">
+  <bpmn:error id="Error_AI" name="AI analysis failed" errorCode="AI_UNAVAILABLE" />
+  <bpmn:collaboration id="Collaboration_LEMS">
+    <bpmn:participant id="P_Student" name="Student" processRef="Process_Student" />
+    <bpmn:participant id="P_LEMS" name="LEMS — Lab Equipment Management System" processRef="Process_LEMS" />
+    <bpmn:messageFlow id="M_Login" name="Credentials / registration data" sourceRef="St_Login" targetRef="W_Start" />
+    <bpmn:messageFlow id="M_List" name="Equipment list" sourceRef="W_List" targetRef="St_Browse" />
+    <bpmn:messageFlow id="M_Date" name="Equipment + date" sourceRef="St_Select" targetRef="W_Slots" />
+    <bpmn:messageFlow id="M_Slots" name="Free slots" sourceRef="W_Slots" targetRef="St_Slot" />
+    <bpmn:messageFlow id="M_Req" name="Booking request" sourceRef="St_Slot" targetRef="W_Check" />
+    <bpmn:messageFlow id="M_Conf" name="Booking confirmed" sourceRef="W_Confirm" targetRef="St_Conf" />
+    <bpmn:messageFlow id="M_Neg" name="Rejected / canceled / unavailable" sourceRef="W_Neg" targetRef="St_Rej" />
+    <bpmn:messageFlow id="M_Cancel" name="Cancellation request" sourceRef="St_Cancel" targetRef="W_CCancel" />
+    <bpmn:messageFlow id="M_CancelOk" name="Cancellation notice" sourceRef="W_Cancel" targetRef="St_CancelOk" />
+    <bpmn:messageFlow id="M_Report" name="Problem report" sourceRef="St_Report" targetRef="W_RStart" />
+    <bpmn:messageFlow id="M_Result" name="Repair result" sourceRef="W_RClose" targetRef="St_Result" />
+  </bpmn:collaboration>
+  <bpmn:process id="Process_Student" name="Student process" isExecutable="false">
+    <bpmn:startEvent id="St_Start" name="Student needs lab equipment">
+      <bpmn:outgoing>Flow_St_Start_St_Login</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="St_Login" name="Log in or register">
+      <bpmn:documentation>Email + password. New students self-register with name.surname@student.tuke.sk (BR-AUTH-01, BR-REG-01..05).</bpmn:documentation>
+      <bpmn:incoming>Flow_St_Start_St_Login</bpmn:incoming>
+      <bpmn:outgoing>Flow_St_Login_St_Browse</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="St_Browse" name="Find and filter equipment">
+      <bpmn:documentation>Filter by type / location. Equipment in MAINTENANCE is shown as unavailable.</bpmn:documentation>
+      <bpmn:incoming>Flow_St_Login_St_Browse</bpmn:incoming>
+      <bpmn:outgoing>Flow_St_Browse_St_Select</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="St_Select" name="Select equipment and date">
+      <bpmn:incoming>Flow_St_Browse_St_Select</bpmn:incoming>
+      <bpmn:outgoing>Flow_St_Select_St_Slot</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="St_Slot" name="Choose hourly slot and submit request">
+      <bpmn:documentation>BR-BK-01: booking is done in hourly slots.</bpmn:documentation>
+      <bpmn:incoming>Flow_St_Select_St_Slot</bpmn:incoming>
+      <bpmn:outgoing>Flow_St_Slot_St_EvGw</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:eventBasedGateway id="St_EvGw" name="Wait for decision">
+      <bpmn:incoming>Flow_St_Slot_St_EvGw</bpmn:incoming>
+      <bpmn:outgoing>Flow_St_EvGw_St_Conf</bpmn:outgoing>
+      <bpmn:outgoing>Flow_St_EvGw_St_Rej</bpmn:outgoing>
+    </bpmn:eventBasedGateway>
+    <bpmn:intermediateCatchEvent id="St_Conf" name="Booking confirmed">
+      <bpmn:incoming>Flow_St_EvGw_St_Conf</bpmn:incoming>
+      <bpmn:outgoing>Flow_St_Conf_St_GwCancel</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="St_Conf_ed" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="St_Rej" name="Booking refused">
+      <bpmn:incoming>Flow_St_EvGw_St_Rej</bpmn:incoming>
+      <bpmn:outgoing>Flow_St_Rej_St_EndRej</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="St_Rej_ed" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:endEvent id="St_EndRej" name="Booking not granted">
+      <bpmn:incoming>Flow_St_Rej_St_EndRej</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:exclusiveGateway id="St_GwCancel" name="Cancel booking?">
+      <bpmn:incoming>Flow_St_Conf_St_GwCancel</bpmn:incoming>
+      <bpmn:outgoing>Flow_St_GwCancel_St_Cancel</bpmn:outgoing>
+      <bpmn:outgoing>Flow_St_GwCancel_St_TStart</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="St_Cancel" name="Cancel booking in &#34;My Bookings&#34;">
+      <bpmn:documentation>Possible only for PENDING / CONFIRMED before start time (BR-CN-01..03).</bpmn:documentation>
+      <bpmn:incoming>Flow_St_GwCancel_St_Cancel</bpmn:incoming>
+      <bpmn:outgoing>Flow_St_Cancel_St_CancelOk</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:intermediateCatchEvent id="St_CancelOk" name="Cancellation confirmed">
+      <bpmn:incoming>Flow_St_Cancel_St_CancelOk</bpmn:incoming>
+      <bpmn:outgoing>Flow_St_CancelOk_St_EndCancel</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="St_CancelOk_ed" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:endEvent id="St_EndCancel" name="Booking canceled">
+      <bpmn:incoming>Flow_St_CancelOk_St_EndCancel</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:intermediateCatchEvent id="St_TStart" name="Booking start time reached">
+      <bpmn:incoming>Flow_St_GwCancel_St_TStart</bpmn:incoming>
+      <bpmn:outgoing>Flow_St_TStart_St_Use</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="St_TStart_ed" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:userTask id="St_Use" name="Use equipment in the lab">
+      <bpmn:incoming>Flow_St_TStart_St_Use</bpmn:incoming>
+      <bpmn:outgoing>Flow_St_Use_St_GwProb</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="St_GwProb" name="Problem with equipment?">
+      <bpmn:incoming>Flow_St_Use_St_GwProb</bpmn:incoming>
+      <bpmn:outgoing>Flow_St_GwProb_St_EndOk</bpmn:outgoing>
+      <bpmn:outgoing>Flow_St_GwProb_St_Report</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="St_EndOk" name="Booking completed">
+      <bpmn:incoming>Flow_St_GwProb_St_EndOk</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:userTask id="St_Report" name="Report problem with description">
+      <bpmn:documentation>"Report a Problem" on equipment page; description is mandatory (BR-RP-01).</bpmn:documentation>
+      <bpmn:incoming>Flow_St_GwProb_St_Report</bpmn:incoming>
+      <bpmn:outgoing>Flow_St_Report_St_Result</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:intermediateCatchEvent id="St_Result" name="Repair result received">
+      <bpmn:incoming>Flow_St_Report_St_Result</bpmn:incoming>
+      <bpmn:outgoing>Flow_St_Result_St_End</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="St_Result_ed" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:endEvent id="St_End" name="Student informed">
+      <bpmn:incoming>Flow_St_Result_St_End</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_St_Start_St_Login" sourceRef="St_Start" targetRef="St_Login" />
+    <bpmn:sequenceFlow id="Flow_St_Login_St_Browse" sourceRef="St_Login" targetRef="St_Browse" />
+    <bpmn:sequenceFlow id="Flow_St_Browse_St_Select" sourceRef="St_Browse" targetRef="St_Select" />
+    <bpmn:sequenceFlow id="Flow_St_Select_St_Slot" sourceRef="St_Select" targetRef="St_Slot" />
+    <bpmn:sequenceFlow id="Flow_St_Slot_St_EvGw" sourceRef="St_Slot" targetRef="St_EvGw" />
+    <bpmn:sequenceFlow id="Flow_St_EvGw_St_Conf" sourceRef="St_EvGw" targetRef="St_Conf" />
+    <bpmn:sequenceFlow id="Flow_St_EvGw_St_Rej" sourceRef="St_EvGw" targetRef="St_Rej" />
+    <bpmn:sequenceFlow id="Flow_St_Rej_St_EndRej" sourceRef="St_Rej" targetRef="St_EndRej" />
+    <bpmn:sequenceFlow id="Flow_St_Conf_St_GwCancel" sourceRef="St_Conf" targetRef="St_GwCancel" />
+    <bpmn:sequenceFlow id="Flow_St_GwCancel_St_Cancel" name="Yes" sourceRef="St_GwCancel" targetRef="St_Cancel" />
+    <bpmn:sequenceFlow id="Flow_St_GwCancel_St_TStart" name="No" sourceRef="St_GwCancel" targetRef="St_TStart" />
+    <bpmn:sequenceFlow id="Flow_St_Cancel_St_CancelOk" sourceRef="St_Cancel" targetRef="St_CancelOk" />
+    <bpmn:sequenceFlow id="Flow_St_CancelOk_St_EndCancel" sourceRef="St_CancelOk" targetRef="St_EndCancel" />
+    <bpmn:sequenceFlow id="Flow_St_TStart_St_Use" sourceRef="St_TStart" targetRef="St_Use" />
+    <bpmn:sequenceFlow id="Flow_St_Use_St_GwProb" sourceRef="St_Use" targetRef="St_GwProb" />
+    <bpmn:sequenceFlow id="Flow_St_GwProb_St_EndOk" name="No" sourceRef="St_GwProb" targetRef="St_EndOk" />
+    <bpmn:sequenceFlow id="Flow_St_GwProb_St_Report" name="Yes" sourceRef="St_GwProb" targetRef="St_Report" />
+    <bpmn:sequenceFlow id="Flow_St_Report_St_Result" sourceRef="St_Report" targetRef="St_Result" />
+    <bpmn:sequenceFlow id="Flow_St_Result_St_End" sourceRef="St_Result" targetRef="St_End" />
+  </bpmn:process>
+  <bpmn:process id="Process_LEMS" name="LEMS process" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_LEMS">
+      <bpmn:lane id="Lane_W" name="Web Application (Frontend + Backend 1)">
+        <bpmn:flowNodeRef>W_Start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_GwNew</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_Register</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_Verify</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_GwJoin</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_Session</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_List</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_Slots</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_Check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_GwOk</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_Create</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_NotifyAdmin</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_GwDec</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_Confirm</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_GwNeg</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_Neg</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_EndNeg</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_EvGw</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_TStart</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_CCancel</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_Cancel</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_EndCancel</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_InProg</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_TEnd</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_Finish</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_EndBooking</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_RStart</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_RCreate</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_RNotify</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_CancelBk</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_RMerge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_RClose</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>W_REnd</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_A" name="AI Analysis (Backend 2)">
+        <bpmn:flowNodeRef>A_Prep</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A_Search</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A_Send</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A_Recv</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A_BErr</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A_Save</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A_Fallback</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A_Merge</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_H" name="Administrator">
+        <bpmn:flowNodeRef>H_Login</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>H_Review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>H_BTimer</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>H_Decide</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>H_Merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>H_ROpen</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>H_Inspect</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>H_GwConf</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>H_SetMt</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>SUB</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>H_SetAv</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>S_H</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Event_1f74k9g</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="W_Start" name="Login request received">
+      <bpmn:outgoing>Flow_W_Start_W_GwNew</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="W_Start_ed" />
+    </bpmn:startEvent>
+    <bpmn:exclusiveGateway id="W_GwNew" name="New student?">
+      <bpmn:incoming>Flow_W_Start_W_GwNew</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_GwNew_W_Register</bpmn:outgoing>
+      <bpmn:outgoing>Flow_W_GwNew_W_Verify</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="W_Register" name="Validate data and create student account">
+      <bpmn:documentation>Required fields, email pattern name.surname@student.tuke.sk, unique email, password = confirmation. Role is always STUDENT (BR-REG-01..04). On error the user returns to the form.</bpmn:documentation>
+      <bpmn:incoming>Flow_W_GwNew_W_Register</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_Register_W_GwJoin</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="W_Verify" name="Verify credentials">
+      <bpmn:documentation>Email + password check. Invalid credentials: error message, unlimited retries (BR-AUTH-04).</bpmn:documentation>
+      <bpmn:incoming>Flow_W_GwNew_W_Verify</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_Verify_W_GwJoin</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="W_GwJoin">
+      <bpmn:incoming>Flow_W_Register_W_GwJoin</bpmn:incoming>
+      <bpmn:incoming>Flow_W_Verify_W_GwJoin</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_GwJoin_W_Session</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="W_Session" name="Create session and open dashboard by role">
+      <bpmn:documentation>BR-AUTH-02, BR-AUTH-03, BR-REG-05 (auto-login after registration).</bpmn:documentation>
+      <bpmn:incoming>Flow_W_GwJoin_W_Session</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_Session_W_List</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="W_List" name="Load equipment catalogue">
+      <bpmn:incoming>Flow_W_Session_W_List</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_List_W_Slots</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="W_Slots" name="Load free hourly slots">
+      <bpmn:incoming>Flow_W_List_W_Slots</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_Slots_W_Check</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="W_Check" name="Check equipment status and slot availability">
+      <bpmn:documentation>Equipment must not be in MAINTENANCE (RESERVED is allowed) and the slot must be free (BR-BK-02, BR-BK-03).</bpmn:documentation>
+      <bpmn:incoming>Flow_W_Slots_W_Check</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_Check_W_GwOk</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="W_GwOk" name="Booking possible?">
+      <bpmn:incoming>Flow_W_Check_W_GwOk</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_GwOk_W_Create</bpmn:outgoing>
+      <bpmn:outgoing>Flow_W_GwOk_W_GwNeg</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="W_Create" name="Create booking PENDING and block slot">
+      <bpmn:documentation>No auto-confirmation; the slot is blocked immediately (BR-BK-04, BR-BK-05).</bpmn:documentation>
+      <bpmn:incoming>Flow_W_GwOk_W_Create</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_Create_W_NotifyAdmin</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sendTask id="W_NotifyAdmin" name="Notify administrator about new request">
+      <bpmn:documentation>BR-BK-06</bpmn:documentation>
+      <bpmn:incoming>Flow_W_Create_W_NotifyAdmin</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_NotifyAdmin_H_Login</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:exclusiveGateway id="W_GwDec" name="Approved and still valid?">
+      <bpmn:documentation>Still PENDING, start time not reached, equipment not in MAINTENANCE (BR-BK-09, BR-BK-10).</bpmn:documentation>
+      <bpmn:incoming>Flow_H_Merge_W_GwDec</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_GwDec_W_Confirm</bpmn:outgoing>
+      <bpmn:outgoing>Flow_W_GwDec_W_GwNeg</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sendTask id="W_Confirm" name="Set CONFIRMED and notify student">
+      <bpmn:documentation>BR-BK-07</bpmn:documentation>
+      <bpmn:incoming>Flow_W_GwDec_W_Confirm</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_Confirm_W_EvGw</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:exclusiveGateway id="W_GwNeg">
+      <bpmn:incoming>Flow_W_GwOk_W_GwNeg</bpmn:incoming>
+      <bpmn:incoming>Flow_W_GwDec_W_GwNeg</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_GwNeg_W_Neg</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sendTask id="W_Neg" name="Set REJECTED / CANCELED, release slot, notify student">
+      <bpmn:documentation>Rejected by admin -&gt; REJECTED; invalid at approval or decision timeout -&gt; CANCELED; slot released (BR-BK-08, BR-BK-15, BR-GEN-02). For an unavailable slot/equipment no booking exists, only the message is shown.</bpmn:documentation>
+      <bpmn:incoming>Flow_W_GwNeg_W_Neg</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_Neg_W_EndNeg</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="W_EndNeg" name="Booking not granted">
+      <bpmn:incoming>Flow_W_Neg_W_EndNeg</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:eventBasedGateway id="W_EvGw">
+      <bpmn:incoming>Flow_W_Confirm_W_EvGw</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_EvGw_W_TStart</bpmn:outgoing>
+      <bpmn:outgoing>Flow_W_EvGw_W_CCancel</bpmn:outgoing>
+    </bpmn:eventBasedGateway>
+    <bpmn:intermediateCatchEvent id="W_TStart" name="Start time reached">
+      <bpmn:incoming>Flow_W_EvGw_W_TStart</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_TStart_W_InProg</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="W_TStart_ed" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="W_CCancel" name="Cancellation request">
+      <bpmn:incoming>Flow_W_EvGw_W_CCancel</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_CCancel_W_Cancel</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="W_CCancel_ed" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:sendTask id="W_Cancel" name="Set CANCELED, release slot, notify student">
+      <bpmn:documentation>BR-CN-01..04</bpmn:documentation>
+      <bpmn:incoming>Flow_W_CCancel_W_Cancel</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_Cancel_W_EndCancel</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="W_EndCancel" name="Canceled">
+      <bpmn:incoming>Flow_W_Cancel_W_EndCancel</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:serviceTask id="W_InProg" name="Set IN_PROGRESS, equipment RESERVED">
+      <bpmn:documentation>BR-BK-11, BR-BK-12</bpmn:documentation>
+      <bpmn:incoming>Flow_W_TStart_W_InProg</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_InProg_W_TEnd</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:intermediateCatchEvent id="W_TEnd" name="End time reached">
+      <bpmn:incoming>Flow_W_InProg_W_TEnd</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_TEnd_W_Finish</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="W_TEnd_ed" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:serviceTask id="W_Finish" name="Set FINISHED, equipment AVAILABLE">
+      <bpmn:documentation>Equipment stays in MAINTENANCE if it was moved there during the booking (BR-BK-13, BR-BK-14, BR-MT-08).</bpmn:documentation>
+      <bpmn:incoming>Flow_W_TEnd_W_Finish</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_Finish_W_EndBooking</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="W_EndBooking" name="Booking finished">
+      <bpmn:incoming>Flow_W_Finish_W_EndBooking</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:startEvent id="W_RStart" name="Problem report received">
+      <bpmn:outgoing>Flow_W_RStart_W_RCreate</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="W_RStart_ed" />
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="W_RCreate" name="Create repair request OPEN">
+      <bpmn:documentation>BR-RP-02</bpmn:documentation>
+      <bpmn:incoming>Flow_W_RStart_W_RCreate</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_RCreate_A_Prep</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sendTask id="W_RNotify" name="Notify administrator about repair request">
+      <bpmn:documentation>BR-RP-02</bpmn:documentation>
+      <bpmn:incoming>Flow_A_Merge_W_RNotify</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_RNotify_H_ROpen</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:serviceTask id="W_CancelBk" name="Cancel PENDING / CONFIRMED bookings, release slots, notify students">
+      <bpmn:documentation>All future PENDING and CONFIRMED bookings of this equipment are CANCELED; IN_PROGRESS is not affected; new bookings disabled (BR-MT-02..08, BR-RP-05).</bpmn:documentation>
+      <bpmn:incoming>Flow_H_SetMt_W_CancelBk</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_CancelBk_SUB</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="W_RMerge">
+      <bpmn:incoming>Flow_H_GwConf_W_RMerge</bpmn:incoming>
+      <bpmn:incoming>Flow_H_SetAv_W_RMerge</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_RMerge_W_RClose</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sendTask id="W_RClose" name="Close request CLOSED and notify student">
+      <bpmn:documentation>BR-RP-04, BR-RP-08</bpmn:documentation>
+      <bpmn:incoming>Flow_W_RMerge_W_RClose</bpmn:incoming>
+      <bpmn:outgoing>Flow_W_RClose_W_REnd</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="W_REnd" name="Repair request closed">
+      <bpmn:incoming>Flow_W_RClose_W_REnd</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:serviceTask id="A_Prep" name="Prepare query and create embedding">
+      <bpmn:documentation>Problem description + equipment model/type are combined into a search query and embedded.</bpmn:documentation>
+      <bpmn:incoming>Flow_W_RCreate_A_Prep</bpmn:incoming>
+      <bpmn:outgoing>Flow_A_Prep_A_Search</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="A_Search" name="Vector search in equipment documentation">
+      <bpmn:documentation>Similarity search (top-k chunks) over equipment manuals stored in Supabase (pgvector).</bpmn:documentation>
+      <bpmn:incoming>Flow_A_Prep_A_Search</bpmn:incoming>
+      <bpmn:outgoing>Flow_A_Search_A_Send</bpmn:outgoing>
+      <bpmn:property id="Prop_A_Search" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="DA_Supabase">
+        <bpmn:sourceRef>DS_Supabase</bpmn:sourceRef>
+        <bpmn:targetRef>Prop_A_Search</bpmn:targetRef>
+      </bpmn:dataInputAssociation>
+    </bpmn:serviceTask>
+    <bpmn:dataStoreReference id="DS_Supabase" name="Supabase pgvector (equipment docs)" />
+    <bpmn:sendTask id="A_Send" name="Send report and context to LLM">
+      <bpmn:documentation>RAG prompt (report + retrieved documentation) sent to an LLM via OpenRouter API.</bpmn:documentation>
+      <bpmn:incoming>Flow_A_Search_A_Send</bpmn:incoming>
+      <bpmn:outgoing>Flow_A_Send_A_Recv</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:receiveTask id="A_Recv" name="Receive diagnosis and recommendations">
+      <bpmn:incoming>Flow_A_Send_A_Recv</bpmn:incoming>
+      <bpmn:outgoing>Flow_A_Recv_A_Save</bpmn:outgoing>
+    </bpmn:receiveTask>
+    <bpmn:boundaryEvent id="A_BErr" name="API error / timeout" attachedToRef="A_Recv">
+      <bpmn:outgoing>Flow_A_BErr_A_Fallback</bpmn:outgoing>
+      <bpmn:errorEventDefinition id="A_BErr_ed" errorRef="Error_AI" />
+    </bpmn:boundaryEvent>
+    <bpmn:serviceTask id="A_Save" name="Save AI recommendations to request">
+      <bpmn:incoming>Flow_A_Recv_A_Save</bpmn:incoming>
+      <bpmn:outgoing>Flow_A_Save_A_Merge</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="A_Fallback" name="Mark request: AI analysis unavailable">
+      <bpmn:documentation>Request continues without AI hints; administrator works from the description only.</bpmn:documentation>
+      <bpmn:incoming>Flow_A_BErr_A_Fallback</bpmn:incoming>
+      <bpmn:outgoing>Flow_A_Fallback_A_Merge</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="A_Merge">
+      <bpmn:incoming>Flow_A_Save_A_Merge</bpmn:incoming>
+      <bpmn:incoming>Flow_A_Fallback_A_Merge</bpmn:incoming>
+      <bpmn:outgoing>Flow_A_Merge_W_RNotify</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="H_Login" name="Log in and open booking requests">
+      <bpmn:incoming>Flow_W_NotifyAdmin_H_Login</bpmn:incoming>
+      <bpmn:incoming>Flow_1xprwla</bpmn:incoming>
+      <bpmn:outgoing>Flow_H_Login_H_Review</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="H_Review" name="Review booking request">
+      <bpmn:incoming>Flow_H_Login_H_Review</bpmn:incoming>
+      <bpmn:outgoing>Flow_H_Review_H_Decide</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:boundaryEvent id="H_BTimer" name="24 h passed or start time reached" attachedToRef="H_Review">
+      <bpmn:documentation>BR-BK-15: no decision in time -&gt; booking is automatically CANCELED.</bpmn:documentation>
+      <bpmn:outgoing>Flow_H_BTimer_H_Merge</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="H_BTimer_ed" />
+    </bpmn:boundaryEvent>
+    <bpmn:userTask id="H_Decide" name="Approve or reject booking">
+      <bpmn:incoming>Flow_H_Review_H_Decide</bpmn:incoming>
+      <bpmn:outgoing>Flow_H_Decide_H_Merge</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="H_Merge">
+      <bpmn:incoming>Flow_H_Decide_H_Merge</bpmn:incoming>
+      <bpmn:incoming>Flow_H_BTimer_H_Merge</bpmn:incoming>
+      <bpmn:outgoing>Flow_H_Merge_W_GwDec</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="H_ROpen" name="Open request: description and AI recommendations">
+      <bpmn:incoming>Flow_W_RNotify_H_ROpen</bpmn:incoming>
+      <bpmn:outgoing>Flow_H_ROpen_H_Inspect</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="H_Inspect" name="Inspect equipment">
+      <bpmn:documentation>BR-RP-03</bpmn:documentation>
+      <bpmn:incoming>Flow_H_ROpen_H_Inspect</bpmn:incoming>
+      <bpmn:outgoing>Flow_H_Inspect_H_GwConf</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="H_GwConf" name="Problem confirmed?">
+      <bpmn:incoming>Flow_H_Inspect_H_GwConf</bpmn:incoming>
+      <bpmn:outgoing>Flow_H_GwConf_H_SetMt</bpmn:outgoing>
+      <bpmn:outgoing>Flow_H_GwConf_W_RMerge</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="H_SetMt" name="Set equipment status MAINTENANCE">
+      <bpmn:documentation>BR-MT-01, BR-RP-05</bpmn:documentation>
+      <bpmn:incoming>Flow_H_GwConf_H_SetMt</bpmn:incoming>
+      <bpmn:outgoing>Flow_H_SetMt_W_CancelBk</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:subProcess id="SUB" name="Perform equipment maintenance">
+      <bpmn:documentation>Repair cycle repeats until the equipment works properly (BR-RP-06, BR-RP-07).</bpmn:documentation>
+      <bpmn:incoming>Flow_W_CancelBk_SUB</bpmn:incoming>
+      <bpmn:outgoing>Flow_SUB_H_SetAv</bpmn:outgoing>
+      <bpmn:startEvent id="SS" name="Start">
+        <bpmn:outgoing>Flow_SS_S_Diag</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:userTask id="S_Diag" name="Diagnose fault using AI hints">
+        <bpmn:incoming>Flow_SS_S_Diag</bpmn:incoming>
+        <bpmn:outgoing>Flow_S_Diag_S_GwSelf</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:exclusiveGateway id="S_GwSelf" name="Can admin repair it?">
+        <bpmn:incoming>Flow_S_Diag_S_GwSelf</bpmn:incoming>
+        <bpmn:incoming>Flow_S_GwOk_S_GwSelf</bpmn:incoming>
+        <bpmn:outgoing>Flow_S_GwSelf_S_Fix</bpmn:outgoing>
+        <bpmn:outgoing>Flow_S_GwSelf_S_Ext</bpmn:outgoing>
+      </bpmn:exclusiveGateway>
+      <bpmn:userTask id="S_Fix" name="Repair equipment in-house">
+        <bpmn:incoming>Flow_S_GwSelf_S_Fix</bpmn:incoming>
+        <bpmn:outgoing>Flow_S_Fix_S_Merge</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:userTask id="S_Ext" name="Send to external service">
+        <bpmn:documentation>External service is a business step only, no system integration (BR-GEN-06).</bpmn:documentation>
+        <bpmn:incoming>Flow_S_GwSelf_S_Ext</bpmn:incoming>
+        <bpmn:outgoing>Flow_S_Ext_S_Back</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:userTask id="S_Back" name="Receive repaired equipment">
+        <bpmn:incoming>Flow_S_Ext_S_Back</bpmn:incoming>
+        <bpmn:outgoing>Flow_S_Back_S_Merge</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:exclusiveGateway id="S_Merge">
+        <bpmn:incoming>Flow_S_Back_S_Merge</bpmn:incoming>
+        <bpmn:incoming>Flow_S_Fix_S_Merge</bpmn:incoming>
+        <bpmn:outgoing>Flow_S_Merge_S_Test</bpmn:outgoing>
+      </bpmn:exclusiveGateway>
+      <bpmn:userTask id="S_Test" name="Test equipment functionality">
+        <bpmn:documentation>Mandatory check after every repair (BR-RP-07).</bpmn:documentation>
+        <bpmn:incoming>Flow_S_Merge_S_Test</bpmn:incoming>
+        <bpmn:outgoing>Flow_S_Test_S_GwOk</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:exclusiveGateway id="S_GwOk" name="Works properly?">
+        <bpmn:incoming>Flow_S_Test_S_GwOk</bpmn:incoming>
+        <bpmn:outgoing>Flow_S_GwOk_SE</bpmn:outgoing>
+        <bpmn:outgoing>Flow_S_GwOk_S_GwSelf</bpmn:outgoing>
+      </bpmn:exclusiveGateway>
+      <bpmn:endEvent id="SE" name="Equipment repaired">
+        <bpmn:incoming>Flow_S_GwOk_SE</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="Flow_SS_S_Diag" sourceRef="SS" targetRef="S_Diag" />
+      <bpmn:sequenceFlow id="Flow_S_Diag_S_GwSelf" sourceRef="S_Diag" targetRef="S_GwSelf" />
+      <bpmn:sequenceFlow id="Flow_S_GwSelf_S_Fix" name="Yes" sourceRef="S_GwSelf" targetRef="S_Fix" />
+      <bpmn:sequenceFlow id="Flow_S_GwSelf_S_Ext" name="No" sourceRef="S_GwSelf" targetRef="S_Ext" />
+      <bpmn:sequenceFlow id="Flow_S_Ext_S_Back" sourceRef="S_Ext" targetRef="S_Back" />
+      <bpmn:sequenceFlow id="Flow_S_Back_S_Merge" sourceRef="S_Back" targetRef="S_Merge" />
+      <bpmn:sequenceFlow id="Flow_S_Fix_S_Merge" sourceRef="S_Fix" targetRef="S_Merge" />
+      <bpmn:sequenceFlow id="Flow_S_Merge_S_Test" sourceRef="S_Merge" targetRef="S_Test" />
+      <bpmn:sequenceFlow id="Flow_S_Test_S_GwOk" sourceRef="S_Test" targetRef="S_GwOk" />
+      <bpmn:sequenceFlow id="Flow_S_GwOk_SE" name="Yes" sourceRef="S_GwOk" targetRef="SE" />
+      <bpmn:sequenceFlow id="Flow_S_GwOk_S_GwSelf" name="No - repeat repair" sourceRef="S_GwOk" targetRef="S_GwSelf" />
+    </bpmn:subProcess>
+    <bpmn:userTask id="H_SetAv" name="Set equipment status AVAILABLE">
+      <bpmn:incoming>Flow_SUB_H_SetAv</bpmn:incoming>
+      <bpmn:outgoing>Flow_H_SetAv_W_RMerge</bpmn:outgoing>
+      <bpmn:outgoing>Flow_0rbg2mg</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:sequenceFlow id="Flow_W_Start_W_GwNew" sourceRef="W_Start" targetRef="W_GwNew" />
+    <bpmn:sequenceFlow id="Flow_W_GwNew_W_Register" name="Yes" sourceRef="W_GwNew" targetRef="W_Register" />
+    <bpmn:sequenceFlow id="Flow_W_GwNew_W_Verify" name="No" sourceRef="W_GwNew" targetRef="W_Verify" />
+    <bpmn:sequenceFlow id="Flow_W_Register_W_GwJoin" sourceRef="W_Register" targetRef="W_GwJoin" />
+    <bpmn:sequenceFlow id="Flow_W_Verify_W_GwJoin" sourceRef="W_Verify" targetRef="W_GwJoin" />
+    <bpmn:sequenceFlow id="Flow_W_GwJoin_W_Session" sourceRef="W_GwJoin" targetRef="W_Session" />
+    <bpmn:sequenceFlow id="Flow_W_Session_W_List" sourceRef="W_Session" targetRef="W_List" />
+    <bpmn:sequenceFlow id="Flow_W_List_W_Slots" sourceRef="W_List" targetRef="W_Slots" />
+    <bpmn:sequenceFlow id="Flow_W_Slots_W_Check" sourceRef="W_Slots" targetRef="W_Check" />
+    <bpmn:sequenceFlow id="Flow_W_Check_W_GwOk" sourceRef="W_Check" targetRef="W_GwOk" />
+    <bpmn:sequenceFlow id="Flow_W_GwOk_W_Create" name="Yes" sourceRef="W_GwOk" targetRef="W_Create" />
+    <bpmn:sequenceFlow id="Flow_W_GwOk_W_GwNeg" name="No" sourceRef="W_GwOk" targetRef="W_GwNeg" />
+    <bpmn:sequenceFlow id="Flow_W_Create_W_NotifyAdmin" sourceRef="W_Create" targetRef="W_NotifyAdmin" />
+    <bpmn:sequenceFlow id="Flow_W_NotifyAdmin_H_Login" sourceRef="W_NotifyAdmin" targetRef="H_Login" />
+    <bpmn:sequenceFlow id="Flow_H_Login_H_Review" sourceRef="H_Login" targetRef="H_Review" />
+    <bpmn:sequenceFlow id="Flow_H_Review_H_Decide" sourceRef="H_Review" targetRef="H_Decide" />
+    <bpmn:sequenceFlow id="Flow_H_Decide_H_Merge" sourceRef="H_Decide" targetRef="H_Merge" />
+    <bpmn:sequenceFlow id="Flow_H_BTimer_H_Merge" name="Timeout" sourceRef="H_BTimer" targetRef="H_Merge" />
+    <bpmn:sequenceFlow id="Flow_H_Merge_W_GwDec" sourceRef="H_Merge" targetRef="W_GwDec" />
+    <bpmn:sequenceFlow id="Flow_W_GwDec_W_Confirm" name="Yes" sourceRef="W_GwDec" targetRef="W_Confirm" />
+    <bpmn:sequenceFlow id="Flow_W_GwDec_W_GwNeg" name="No" sourceRef="W_GwDec" targetRef="W_GwNeg" />
+    <bpmn:sequenceFlow id="Flow_W_GwNeg_W_Neg" sourceRef="W_GwNeg" targetRef="W_Neg" />
+    <bpmn:sequenceFlow id="Flow_W_Neg_W_EndNeg" sourceRef="W_Neg" targetRef="W_EndNeg" />
+    <bpmn:sequenceFlow id="Flow_W_Confirm_W_EvGw" sourceRef="W_Confirm" targetRef="W_EvGw" />
+    <bpmn:sequenceFlow id="Flow_W_EvGw_W_TStart" sourceRef="W_EvGw" targetRef="W_TStart" />
+    <bpmn:sequenceFlow id="Flow_W_EvGw_W_CCancel" sourceRef="W_EvGw" targetRef="W_CCancel" />
+    <bpmn:sequenceFlow id="Flow_W_CCancel_W_Cancel" sourceRef="W_CCancel" targetRef="W_Cancel" />
+    <bpmn:sequenceFlow id="Flow_W_Cancel_W_EndCancel" sourceRef="W_Cancel" targetRef="W_EndCancel" />
+    <bpmn:sequenceFlow id="Flow_W_TStart_W_InProg" sourceRef="W_TStart" targetRef="W_InProg" />
+    <bpmn:sequenceFlow id="Flow_W_InProg_W_TEnd" sourceRef="W_InProg" targetRef="W_TEnd" />
+    <bpmn:sequenceFlow id="Flow_W_TEnd_W_Finish" sourceRef="W_TEnd" targetRef="W_Finish" />
+    <bpmn:sequenceFlow id="Flow_W_Finish_W_EndBooking" sourceRef="W_Finish" targetRef="W_EndBooking" />
+    <bpmn:sequenceFlow id="Flow_W_RStart_W_RCreate" sourceRef="W_RStart" targetRef="W_RCreate" />
+    <bpmn:sequenceFlow id="Flow_W_RCreate_A_Prep" sourceRef="W_RCreate" targetRef="A_Prep" />
+    <bpmn:sequenceFlow id="Flow_A_Prep_A_Search" sourceRef="A_Prep" targetRef="A_Search" />
+    <bpmn:sequenceFlow id="Flow_A_Search_A_Send" sourceRef="A_Search" targetRef="A_Send" />
+    <bpmn:sequenceFlow id="Flow_A_Send_A_Recv" sourceRef="A_Send" targetRef="A_Recv" />
+    <bpmn:sequenceFlow id="Flow_A_Recv_A_Save" sourceRef="A_Recv" targetRef="A_Save" />
+    <bpmn:sequenceFlow id="Flow_A_BErr_A_Fallback" sourceRef="A_BErr" targetRef="A_Fallback" />
+    <bpmn:sequenceFlow id="Flow_A_Save_A_Merge" sourceRef="A_Save" targetRef="A_Merge" />
+    <bpmn:sequenceFlow id="Flow_A_Fallback_A_Merge" sourceRef="A_Fallback" targetRef="A_Merge" />
+    <bpmn:sequenceFlow id="Flow_A_Merge_W_RNotify" sourceRef="A_Merge" targetRef="W_RNotify" />
+    <bpmn:sequenceFlow id="Flow_W_RNotify_H_ROpen" sourceRef="W_RNotify" targetRef="H_ROpen" />
+    <bpmn:sequenceFlow id="Flow_H_ROpen_H_Inspect" sourceRef="H_ROpen" targetRef="H_Inspect" />
+    <bpmn:sequenceFlow id="Flow_H_Inspect_H_GwConf" sourceRef="H_Inspect" targetRef="H_GwConf" />
+    <bpmn:sequenceFlow id="Flow_H_GwConf_H_SetMt" name="Yes" sourceRef="H_GwConf" targetRef="H_SetMt" />
+    <bpmn:sequenceFlow id="Flow_H_GwConf_W_RMerge" name="No" sourceRef="H_GwConf" targetRef="W_RMerge" />
+    <bpmn:sequenceFlow id="Flow_H_SetMt_W_CancelBk" sourceRef="H_SetMt" targetRef="W_CancelBk" />
+    <bpmn:sequenceFlow id="Flow_W_CancelBk_SUB" sourceRef="W_CancelBk" targetRef="SUB" />
+    <bpmn:sequenceFlow id="Flow_SUB_H_SetAv" sourceRef="SUB" targetRef="H_SetAv" />
+    <bpmn:sequenceFlow id="Flow_H_SetAv_W_RMerge" sourceRef="H_SetAv" targetRef="W_RMerge" />
+    <bpmn:sequenceFlow id="Flow_W_RMerge_W_RClose" sourceRef="W_RMerge" targetRef="W_RClose" />
+    <bpmn:sequenceFlow id="Flow_W_RClose_W_REnd" sourceRef="W_RClose" targetRef="W_REnd" />
+    <bpmn:sequenceFlow id="Flow_1xprwla" sourceRef="S_H" targetRef="H_Login" />
+    <bpmn:startEvent id="S_H" name="Administrator processes requests">
+      <bpmn:outgoing>Flow_1xprwla</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:sequenceFlow id="Flow_0rbg2mg" sourceRef="H_SetAv" targetRef="Event_1f74k9g" />
+    <bpmn:endEvent id="Event_1f74k9g" name="Admin finished processing requests">
+      <bpmn:incoming>Flow_0rbg2mg</bpmn:incoming>
+    </bpmn:endEvent>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_LEMS">
+    <bpmndi:BPMNPlane id="BPMNPlane_LEMS" bpmnElement="Collaboration_LEMS">
+      <bpmndi:BPMNShape id="P_Student_di" bpmnElement="P_Student" isHorizontal="true" bioc:stroke="#1F4E8C" bioc:fill="#FBFDFF" color:background-color="#FBFDFF" color:border-color="#1F4E8C">
+        <dc:Bounds x="160" y="60" width="7840" height="380" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_Start_di" bpmnElement="St_Start" bioc:stroke="#2E7D32" bioc:fill="#E3F5E5" color:background-color="#E3F5E5" color:border-color="#2E7D32">
+        <dc:Bounds x="312" y="152" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="275" y="194" width="110" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_Login_di" bpmnElement="St_Login" bioc:stroke="#1F4E8C" bioc:fill="#E3EEFB" color:background-color="#E3EEFB" color:border-color="#1F4E8C">
+        <dc:Bounds x="435" y="130" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_Browse_di" bpmnElement="St_Browse" bioc:stroke="#1F4E8C" bioc:fill="#E3EEFB" color:background-color="#E3EEFB" color:border-color="#1F4E8C">
+        <dc:Bounds x="1285" y="130" width="130" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_Select_di" bpmnElement="St_Select" bioc:stroke="#1F4E8C" bioc:fill="#E3EEFB" color:background-color="#E3EEFB" color:border-color="#1F4E8C">
+        <dc:Bounds x="1455" y="130" width="130" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_Slot_di" bpmnElement="St_Slot" bioc:stroke="#1F4E8C" bioc:fill="#E3EEFB" color:background-color="#E3EEFB" color:border-color="#1F4E8C">
+        <dc:Bounds x="1625" y="130" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_EvGw_di" bpmnElement="St_EvGw" bioc:stroke="#8A6100" bioc:fill="#FFF4CC" color:background-color="#FFF4CC" color:border-color="#8A6100">
+        <dc:Bounds x="1835" y="145" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1805" y="125" width="110" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_Conf_di" bpmnElement="St_Conf" bioc:stroke="#1F4E8C" bioc:fill="#FFFFFF" color:background-color="#FFFFFF" color:border-color="#1F4E8C">
+        <dc:Bounds x="2992" y="152" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2955" y="132" width="110" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_Rej_di" bpmnElement="St_Rej" bioc:stroke="#1F4E8C" bioc:fill="#FFFFFF" color:background-color="#FFFFFF" color:border-color="#1F4E8C">
+        <dc:Bounds x="3117" y="312" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3080" y="354" width="110" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_EndRej_di" bpmnElement="St_EndRej" bioc:stroke="#B3261E" bioc:fill="#FBE3E1" color:background-color="#FBE3E1" color:border-color="#B3261E">
+        <dc:Bounds x="3287" y="312" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3250" y="354" width="110" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_GwCancel_di" bpmnElement="St_GwCancel" isMarkerVisible="true" bioc:stroke="#8A6100" bioc:fill="#FFF4CC" color:background-color="#FFF4CC" color:border-color="#8A6100">
+        <dc:Bounds x="3450" y="145" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3420" y="125" width="110" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_Cancel_di" bpmnElement="St_Cancel" bioc:stroke="#1F4E8C" bioc:fill="#E3EEFB" color:background-color="#E3EEFB" color:border-color="#1F4E8C">
+        <dc:Bounds x="3580" y="290" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_CancelOk_di" bpmnElement="St_CancelOk" bioc:stroke="#1F4E8C" bioc:fill="#FFFFFF" color:background-color="#FFFFFF" color:border-color="#1F4E8C">
+        <dc:Bounds x="3757" y="312" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3720" y="354" width="110" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_EndCancel_di" bpmnElement="St_EndCancel" bioc:stroke="#B3261E" bioc:fill="#FBE3E1" color:background-color="#FBE3E1" color:border-color="#B3261E">
+        <dc:Bounds x="3916" y="312" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3879" y="354" width="110" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_TStart_di" bpmnElement="St_TStart" bioc:stroke="#1F4E8C" bioc:fill="#FFFFFF" color:background-color="#FFFFFF" color:border-color="#1F4E8C">
+        <dc:Bounds x="3627" y="152" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3590" y="118" width="110" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_Use_di" bpmnElement="St_Use" bioc:stroke="#1F4E8C" bioc:fill="#E3EEFB" color:background-color="#E3EEFB" color:border-color="#1F4E8C">
+        <dc:Bounds x="3750" y="130" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_GwProb_di" bpmnElement="St_GwProb" isMarkerVisible="true" bioc:stroke="#8A6100" bioc:fill="#FFF4CC" color:background-color="#FFF4CC" color:border-color="#8A6100">
+        <dc:Bounds x="4045" y="145" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="4015" y="111" width="110" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_EndOk_di" bpmnElement="St_EndOk" bioc:stroke="#B3261E" bioc:fill="#FBE3E1" color:background-color="#FBE3E1" color:border-color="#B3261E">
+        <dc:Bounds x="4052" y="312" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="4015" y="354" width="110" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_Report_di" bpmnElement="St_Report" bioc:stroke="#1F4E8C" bioc:fill="#E3EEFB" color:background-color="#E3EEFB" color:border-color="#1F4E8C">
+        <dc:Bounds x="4235" y="130" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_Result_di" bpmnElement="St_Result" bioc:stroke="#1F4E8C" bioc:fill="#FFFFFF" color:background-color="#FFFFFF" color:border-color="#1F4E8C">
+        <dc:Bounds x="7692" y="152" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="7655" y="118" width="110" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="St_End_di" bpmnElement="St_End" bioc:stroke="#B3261E" bioc:fill="#FBE3E1" color:background-color="#FBE3E1" color:border-color="#B3261E">
+        <dc:Bounds x="7842" y="152" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="7805" y="194" width="110" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_St_Start_St_Login_di" bpmnElement="Flow_St_Start_St_Login" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="348" y="170" />
+        <di:waypoint x="435" y="170" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_St_Login_St_Browse_di" bpmnElement="Flow_St_Login_St_Browse" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="565" y="170" />
+        <di:waypoint x="1285" y="170" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_St_Browse_St_Select_di" bpmnElement="Flow_St_Browse_St_Select" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="1415" y="170" />
+        <di:waypoint x="1455" y="170" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_St_Select_St_Slot_di" bpmnElement="Flow_St_Select_St_Slot" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="1585" y="170" />
+        <di:waypoint x="1625" y="170" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_St_Slot_St_EvGw_di" bpmnElement="Flow_St_Slot_St_EvGw" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="1755" y="170" />
+        <di:waypoint x="1835" y="170" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_St_EvGw_St_Conf_di" bpmnElement="Flow_St_EvGw_St_Conf" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="1885" y="170" />
+        <di:waypoint x="2992" y="170" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_St_EvGw_St_Rej_di" bpmnElement="Flow_St_EvGw_St_Rej" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="1860" y="195" />
+        <di:waypoint x="1860" y="330" />
+        <di:waypoint x="3117" y="330" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_St_Rej_St_EndRej_di" bpmnElement="Flow_St_Rej_St_EndRej" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="3153" y="330" />
+        <di:waypoint x="3287" y="330" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_St_Conf_St_GwCancel_di" bpmnElement="Flow_St_Conf_St_GwCancel" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="3028" y="170" />
+        <di:waypoint x="3450" y="170" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_St_GwCancel_St_Cancel_di" bpmnElement="Flow_St_GwCancel_St_Cancel" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="3475" y="195" />
+        <di:waypoint x="3475" y="330" />
+        <di:waypoint x="3580" y="330" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3481" y="207" width="19.5" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_St_GwCancel_St_TStart_di" bpmnElement="Flow_St_GwCancel_St_TStart" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="3500" y="170" />
+        <di:waypoint x="3627" y="170" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3508" y="152" width="18" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_St_Cancel_St_CancelOk_di" bpmnElement="Flow_St_Cancel_St_CancelOk" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="3710" y="330" />
+        <di:waypoint x="3757" y="330" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_St_CancelOk_St_EndCancel_di" bpmnElement="Flow_St_CancelOk_St_EndCancel" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="3793" y="330" />
+        <di:waypoint x="3916" y="330" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_St_TStart_St_Use_di" bpmnElement="Flow_St_TStart_St_Use" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="3663" y="170" />
+        <di:waypoint x="3750" y="170" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_St_Use_St_GwProb_di" bpmnElement="Flow_St_Use_St_GwProb" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="3880" y="170" />
+        <di:waypoint x="4045" y="170" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_St_GwProb_St_EndOk_di" bpmnElement="Flow_St_GwProb_St_EndOk" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="4070" y="195" />
+        <di:waypoint x="4070" y="312" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="4076" y="207" width="18" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_St_GwProb_St_Report_di" bpmnElement="Flow_St_GwProb_St_Report" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="4095" y="170" />
+        <di:waypoint x="4235" y="170" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="4103" y="152" width="19.5" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_St_Report_St_Result_di" bpmnElement="Flow_St_Report_St_Result" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="4365" y="170" />
+        <di:waypoint x="7692" y="170" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_St_Result_St_End_di" bpmnElement="Flow_St_Result_St_End" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="7728" y="170" />
+        <di:waypoint x="7842" y="170" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="P_LEMS_di" bpmnElement="P_LEMS" isHorizontal="true" bioc:stroke="#37474F" bioc:fill="#FFFFFF" color:background-color="#FFFFFF" color:border-color="#37474F">
+        <dc:Bounds x="160" y="500" width="7840" height="1280" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_H_di" bpmnElement="Lane_H" isHorizontal="true" bioc:stroke="#A0520E" bioc:fill="#FFFBF6" color:background-color="#FFFBF6" color:border-color="#A0520E">
+        <dc:Bounds x="190" y="1300" width="7810" height="480" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_A_di" bpmnElement="Lane_A" isHorizontal="true" bioc:stroke="#5B2C91" bioc:fill="#FBF8FE" color:background-color="#FBF8FE" color:border-color="#5B2C91">
+        <dc:Bounds x="190" y="1000" width="7810" height="300" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_W_di" bpmnElement="Lane_W" isHorizontal="true" bioc:stroke="#1B6E4B" bioc:fill="#F7FCF9" color:background-color="#F7FCF9" color:border-color="#1B6E4B">
+        <dc:Bounds x="190" y="500" width="7810" height="500" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_Start_di" bpmnElement="W_Start" bioc:stroke="#2E7D32" bioc:fill="#E3F5E5" color:background-color="#E3F5E5" color:border-color="#2E7D32">
+        <dc:Bounds x="482" y="762" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="445" y="804" width="110" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_GwNew_di" bpmnElement="W_GwNew" isMarkerVisible="true" bioc:stroke="#8A6100" bioc:fill="#FFF4CC" color:background-color="#FFF4CC" color:border-color="#8A6100">
+        <dc:Bounds x="645" y="755" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="615" y="811" width="110" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_Register_di" bpmnElement="W_Register" bioc:stroke="#1B6E4B" bioc:fill="#E2F3EA" color:background-color="#E2F3EA" color:border-color="#1B6E4B">
+        <dc:Bounds x="775" y="560" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_Verify_di" bpmnElement="W_Verify" bioc:stroke="#1B6E4B" bioc:fill="#E2F3EA" color:background-color="#E2F3EA" color:border-color="#1B6E4B">
+        <dc:Bounds x="775" y="740" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_GwJoin_di" bpmnElement="W_GwJoin" isMarkerVisible="true" bioc:stroke="#8A6100" bioc:fill="#FFF4CC" color:background-color="#FFF4CC" color:border-color="#8A6100">
+        <dc:Bounds x="985" y="755" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_Session_di" bpmnElement="W_Session" bioc:stroke="#1B6E4B" bioc:fill="#E2F3EA" color:background-color="#E2F3EA" color:border-color="#1B6E4B">
+        <dc:Bounds x="1115" y="740" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_List_di" bpmnElement="W_List" bioc:stroke="#1B6E4B" bioc:fill="#E2F3EA" color:background-color="#E2F3EA" color:border-color="#1B6E4B">
+        <dc:Bounds x="1285" y="740" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_Slots_di" bpmnElement="W_Slots" bioc:stroke="#1B6E4B" bioc:fill="#E2F3EA" color:background-color="#E2F3EA" color:border-color="#1B6E4B">
+        <dc:Bounds x="1540" y="740" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_Check_di" bpmnElement="W_Check" bioc:stroke="#1B6E4B" bioc:fill="#E2F3EA" color:background-color="#E2F3EA" color:border-color="#1B6E4B">
+        <dc:Bounds x="1710" y="740" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_GwOk_di" bpmnElement="W_GwOk" isMarkerVisible="true" bioc:stroke="#8A6100" bioc:fill="#FFF4CC" color:background-color="#FFF4CC" color:border-color="#8A6100">
+        <dc:Bounds x="1920" y="755" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1890" y="811" width="110" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_Create_di" bpmnElement="W_Create" bioc:stroke="#1B6E4B" bioc:fill="#E2F3EA" color:background-color="#E2F3EA" color:border-color="#1B6E4B">
+        <dc:Bounds x="2050" y="740" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_NotifyAdmin_di" bpmnElement="W_NotifyAdmin" bioc:stroke="#1B6E4B" bioc:fill="#E2F3EA" color:background-color="#E2F3EA" color:border-color="#1B6E4B">
+        <dc:Bounds x="2220" y="740" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_GwDec_di" bpmnElement="W_GwDec" isMarkerVisible="true" bioc:stroke="#8A6100" bioc:fill="#FFF4CC" color:background-color="#FFF4CC" color:border-color="#8A6100">
+        <dc:Bounds x="2770" y="755" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2666" y="784" width="100" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_Confirm_di" bpmnElement="W_Confirm" bioc:stroke="#1B6E4B" bioc:fill="#E2F3EA" color:background-color="#E2F3EA" color:border-color="#1B6E4B">
+        <dc:Bounds x="2900" y="740" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_GwNeg_di" bpmnElement="W_GwNeg" isMarkerVisible="true" bioc:stroke="#8A6100" bioc:fill="#FFF4CC" color:background-color="#FFF4CC" color:border-color="#8A6100">
+        <dc:Bounds x="2940" y="575" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_Neg_di" bpmnElement="W_Neg" bioc:stroke="#1B6E4B" bioc:fill="#E2F3EA" color:background-color="#E2F3EA" color:border-color="#1B6E4B">
+        <dc:Bounds x="3070" y="560" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_EndNeg_di" bpmnElement="W_EndNeg" bioc:stroke="#B3261E" bioc:fill="#FBE3E1" color:background-color="#FBE3E1" color:border-color="#B3261E">
+        <dc:Bounds x="3287" y="582" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3250" y="624" width="110" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_EvGw_di" bpmnElement="W_EvGw" bioc:stroke="#8A6100" bioc:fill="#FFF4CC" color:background-color="#FFF4CC" color:border-color="#8A6100">
+        <dc:Bounds x="3110" y="755" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_TStart_di" bpmnElement="W_TStart" bioc:stroke="#1B6E4B" bioc:fill="#FFFFFF" color:background-color="#FFFFFF" color:border-color="#1B6E4B">
+        <dc:Bounds x="3457" y="762" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3420" y="728" width="110" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_CCancel_di" bpmnElement="W_CCancel" bioc:stroke="#1B6E4B" bioc:fill="#FFFFFF" color:background-color="#FFFFFF" color:border-color="#1B6E4B">
+        <dc:Bounds x="3627" y="902" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3590" y="944" width="110" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_Cancel_di" bpmnElement="W_Cancel" bioc:stroke="#1B6E4B" bioc:fill="#E2F3EA" color:background-color="#E2F3EA" color:border-color="#1B6E4B">
+        <dc:Bounds x="3750" y="880" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_EndCancel_di" bpmnElement="W_EndCancel" bioc:stroke="#B3261E" bioc:fill="#FBE3E1" color:background-color="#FBE3E1" color:border-color="#B3261E">
+        <dc:Bounds x="3967" y="902" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3930" y="944" width="110" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_InProg_di" bpmnElement="W_InProg" bioc:stroke="#1B6E4B" bioc:fill="#E2F3EA" color:background-color="#E2F3EA" color:border-color="#1B6E4B">
+        <dc:Bounds x="3920" y="740" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_TEnd_di" bpmnElement="W_TEnd" bioc:stroke="#1B6E4B" bioc:fill="#FFFFFF" color:background-color="#FFFFFF" color:border-color="#1B6E4B">
+        <dc:Bounds x="4122" y="902" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="4085" y="944" width="110" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_Finish_di" bpmnElement="W_Finish" bioc:stroke="#1B6E4B" bioc:fill="#E2F3EA" color:background-color="#E2F3EA" color:border-color="#1B6E4B">
+        <dc:Bounds x="4205" y="880" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_EndBooking_di" bpmnElement="W_EndBooking" bioc:stroke="#B3261E" bioc:fill="#FBE3E1" color:background-color="#FBE3E1" color:border-color="#B3261E">
+        <dc:Bounds x="4372" y="902" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="4335" y="944" width="110" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_RStart_di" bpmnElement="W_RStart" bioc:stroke="#2E7D32" bioc:fill="#E3F5E5" color:background-color="#E3F5E5" color:border-color="#2E7D32">
+        <dc:Bounds x="4282" y="762" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="4245" y="728" width="110" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_RCreate_di" bpmnElement="W_RCreate" bioc:stroke="#1B6E4B" bioc:fill="#E2F3EA" color:background-color="#E2F3EA" color:border-color="#1B6E4B">
+        <dc:Bounds x="4405" y="740" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_RNotify_di" bpmnElement="W_RNotify" bioc:stroke="#1B6E4B" bioc:fill="#E2F3EA" color:background-color="#E2F3EA" color:border-color="#1B6E4B">
+        <dc:Bounds x="5425" y="740" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_CancelBk_di" bpmnElement="W_CancelBk" bioc:stroke="#1B6E4B" bioc:fill="#E2F3EA" color:background-color="#E2F3EA" color:border-color="#1B6E4B">
+        <dc:Bounds x="5935" y="740" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_RMerge_di" bpmnElement="W_RMerge" isMarkerVisible="true" bioc:stroke="#8A6100" bioc:fill="#FFF4CC" color:background-color="#FFF4CC" color:border-color="#8A6100">
+        <dc:Bounds x="7515" y="755" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_RClose_di" bpmnElement="W_RClose" bioc:stroke="#1B6E4B" bioc:fill="#E2F3EA" color:background-color="#E2F3EA" color:border-color="#1B6E4B">
+        <dc:Bounds x="7645" y="740" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_REnd_di" bpmnElement="W_REnd" bioc:stroke="#B3261E" bioc:fill="#FBE3E1" color:background-color="#FBE3E1" color:border-color="#B3261E">
+        <dc:Bounds x="7862" y="762" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="7825" y="804" width="110" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_Prep_di" bpmnElement="A_Prep" bioc:stroke="#5B2C91" bioc:fill="#EEE5FA" color:background-color="#EEE5FA" color:border-color="#5B2C91">
+        <dc:Bounds x="4405" y="1070" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_Search_di" bpmnElement="A_Search" bioc:stroke="#5B2C91" bioc:fill="#EEE5FA" color:background-color="#EEE5FA" color:border-color="#5B2C91">
+        <dc:Bounds x="4575" y="1070" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DS_Supabase_di" bpmnElement="DS_Supabase" bioc:stroke="#5B2C91" bioc:fill="#EEE5FA" color:background-color="#EEE5FA" color:border-color="#5B2C91">
+        <dc:Bounds x="4615" y="1205" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="4585" y="1254" width="110" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_Send_di" bpmnElement="A_Send" bioc:stroke="#5B2C91" bioc:fill="#EEE5FA" color:background-color="#EEE5FA" color:border-color="#5B2C91">
+        <dc:Bounds x="4745" y="1070" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_Recv_di" bpmnElement="A_Recv" bioc:stroke="#5B2C91" bioc:fill="#EEE5FA" color:background-color="#EEE5FA" color:border-color="#5B2C91">
+        <dc:Bounds x="4915" y="1070" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_Save_di" bpmnElement="A_Save" bioc:stroke="#5B2C91" bioc:fill="#EEE5FA" color:background-color="#EEE5FA" color:border-color="#5B2C91">
+        <dc:Bounds x="5085" y="1070" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_Fallback_di" bpmnElement="A_Fallback" bioc:stroke="#5B2C91" bioc:fill="#EEE5FA" color:background-color="#EEE5FA" color:border-color="#5B2C91">
+        <dc:Bounds x="5085" y="1190" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_Merge_di" bpmnElement="A_Merge" isMarkerVisible="true" bioc:stroke="#8A6100" bioc:fill="#FFF4CC" color:background-color="#FFF4CC" color:border-color="#8A6100">
+        <dc:Bounds x="5295" y="1085" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="H_Login_di" bpmnElement="H_Login" bioc:stroke="#A0520E" bioc:fill="#FDEEDC" color:background-color="#FDEEDC" color:border-color="#A0520E">
+        <dc:Bounds x="2220" y="1440" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="H_Review_di" bpmnElement="H_Review" bioc:stroke="#A0520E" bioc:fill="#FDEEDC" color:background-color="#FDEEDC" color:border-color="#A0520E">
+        <dc:Bounds x="2390" y="1440" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="H_Decide_di" bpmnElement="H_Decide" bioc:stroke="#A0520E" bioc:fill="#FDEEDC" color:background-color="#FDEEDC" color:border-color="#A0520E">
+        <dc:Bounds x="2560" y="1440" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="H_Merge_di" bpmnElement="H_Merge" isMarkerVisible="true" bioc:stroke="#8A6100" bioc:fill="#FFF4CC" color:background-color="#FFF4CC" color:border-color="#8A6100">
+        <dc:Bounds x="2770" y="1455" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="H_ROpen_di" bpmnElement="H_ROpen" bioc:stroke="#A0520E" bioc:fill="#FDEEDC" color:background-color="#FDEEDC" color:border-color="#A0520E">
+        <dc:Bounds x="5425" y="1440" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="H_Inspect_di" bpmnElement="H_Inspect" bioc:stroke="#A0520E" bioc:fill="#FDEEDC" color:background-color="#FDEEDC" color:border-color="#A0520E">
+        <dc:Bounds x="5595" y="1440" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="H_GwConf_di" bpmnElement="H_GwConf" isMarkerVisible="true" bioc:stroke="#8A6100" bioc:fill="#FFF4CC" color:background-color="#FFF4CC" color:border-color="#8A6100">
+        <dc:Bounds x="5805" y="1455" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="5775" y="1421" width="110" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="H_SetMt_di" bpmnElement="H_SetMt" bioc:stroke="#A0520E" bioc:fill="#FDEEDC" color:background-color="#FDEEDC" color:border-color="#A0520E">
+        <dc:Bounds x="5935" y="1440" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_H_di" bpmnElement="S_H" bioc:stroke="#6b3c00" bioc:fill="#ffe0b2" color:background-color="#ffe0b2" color:border-color="#6b3c00">
+        <dc:Bounds x="2097" y="1462" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2066" y="1506" width="98" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_1f74k9g_di" bpmnElement="Event_1f74k9g" bioc:stroke="#831311" bioc:fill="#ffcdd2" color:background-color="#ffcdd2" color:border-color="#831311">
+        <dc:Bounds x="7622" y="1462" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="7604" y="1505" width="73" height="40" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SUB_di" bpmnElement="SUB" isExpanded="true" bioc:stroke="#A0520E" bioc:fill="#FFFDF9" color:background-color="#FFFDF9" color:border-color="#A0520E">
+        <dc:Bounds x="6150" y="1320" width="1100" height="320" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SS_di" bpmnElement="SS" bioc:stroke="#2E7D32" bioc:fill="#E3F5E5" color:background-color="#E3F5E5" color:border-color="#2E7D32">
+        <dc:Bounds x="6182" y="1442" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="6145" y="1484" width="110" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Diag_di" bpmnElement="S_Diag" bioc:stroke="#A0520E" bioc:fill="#FDEEDC" color:background-color="#FDEEDC" color:border-color="#A0520E">
+        <dc:Bounds x="6245" y="1420" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_GwSelf_di" bpmnElement="S_GwSelf" isMarkerVisible="true" bioc:stroke="#8A6100" bioc:fill="#FFF4CC" color:background-color="#FFF4CC" color:border-color="#8A6100">
+        <dc:Bounds x="6415" y="1435" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="6311" y="1464" width="100" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Fix_di" bpmnElement="S_Fix" bioc:stroke="#A0520E" bioc:fill="#FDEEDC" color:background-color="#FDEEDC" color:border-color="#A0520E">
+        <dc:Bounds x="6565" y="1420" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Ext_di" bpmnElement="S_Ext" bioc:stroke="#A0520E" bioc:fill="#FDEEDC" color:background-color="#FDEEDC" color:border-color="#A0520E">
+        <dc:Bounds x="6495" y="1530" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Back_di" bpmnElement="S_Back" bioc:stroke="#A0520E" bioc:fill="#FDEEDC" color:background-color="#FDEEDC" color:border-color="#A0520E">
+        <dc:Bounds x="6645" y="1530" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Merge_di" bpmnElement="S_Merge" isMarkerVisible="true" bioc:stroke="#8A6100" bioc:fill="#FFF4CC" color:background-color="#FFF4CC" color:border-color="#8A6100">
+        <dc:Bounds x="6805" y="1435" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Test_di" bpmnElement="S_Test" bioc:stroke="#A0520E" bioc:fill="#FDEEDC" color:background-color="#FDEEDC" color:border-color="#A0520E">
+        <dc:Bounds x="6885" y="1420" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_GwOk_di" bpmnElement="S_GwOk" isMarkerVisible="true" bioc:stroke="#8A6100" bioc:fill="#FFF4CC" color:background-color="#FFF4CC" color:border-color="#8A6100">
+        <dc:Bounds x="7055" y="1435" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="7025" y="1491" width="110" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SE_di" bpmnElement="SE" bioc:stroke="#B3261E" bioc:fill="#FBE3E1" color:background-color="#FBE3E1" color:border-color="#B3261E">
+        <dc:Bounds x="7172" y="1442" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="7135" y="1484" width="110" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_SS_S_Diag_di" bpmnElement="Flow_SS_S_Diag" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="6218" y="1460" />
+        <di:waypoint x="6245" y="1460" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S_Diag_S_GwSelf_di" bpmnElement="Flow_S_Diag_S_GwSelf" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="6375" y="1460" />
+        <di:waypoint x="6415" y="1460" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S_GwSelf_S_Fix_di" bpmnElement="Flow_S_GwSelf_S_Fix" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="6465" y="1460" />
+        <di:waypoint x="6565" y="1460" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="6473" y="1442" width="19.5" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S_GwSelf_S_Ext_di" bpmnElement="Flow_S_GwSelf_S_Ext" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="6440" y="1485" />
+        <di:waypoint x="6440" y="1570" />
+        <di:waypoint x="6495" y="1570" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="6446" y="1497" width="18" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S_Ext_S_Back_di" bpmnElement="Flow_S_Ext_S_Back" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="6625" y="1570" />
+        <di:waypoint x="6645" y="1570" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S_Back_S_Merge_di" bpmnElement="Flow_S_Back_S_Merge" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="6775" y="1570" />
+        <di:waypoint x="6830" y="1570" />
+        <di:waypoint x="6830" y="1485" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S_Fix_S_Merge_di" bpmnElement="Flow_S_Fix_S_Merge" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="6695" y="1460" />
+        <di:waypoint x="6805" y="1460" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S_Merge_S_Test_di" bpmnElement="Flow_S_Merge_S_Test" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="6855" y="1460" />
+        <di:waypoint x="6885" y="1460" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S_Test_S_GwOk_di" bpmnElement="Flow_S_Test_S_GwOk" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="7015" y="1460" />
+        <di:waypoint x="7055" y="1460" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S_GwOk_SE_di" bpmnElement="Flow_S_GwOk_SE" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="7105" y="1460" />
+        <di:waypoint x="7172" y="1460" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="7113" y="1442" width="19.5" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S_GwOk_S_GwSelf_di" bpmnElement="Flow_S_GwOk_S_GwSelf" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="7080" y="1435" />
+        <di:waypoint x="7080" y="1362" />
+        <di:waypoint x="6440" y="1362" />
+        <di:waypoint x="6440" y="1435" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="6721" y="1373" width="117" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="H_SetAv_di" bpmnElement="H_SetAv" bioc:stroke="#A0520E" bioc:fill="#FDEEDC" color:background-color="#FDEEDC" color:border-color="#A0520E">
+        <dc:Bounds x="7305" y="1440" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="H_BTimer_di" bpmnElement="H_BTimer" bioc:stroke="#8A6100" bioc:fill="#FFF4CC" color:background-color="#FFF4CC" color:border-color="#8A6100">
+        <dc:Bounds x="2437" y="1502" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2333" y="1524" width="100" height="42" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_BErr_di" bpmnElement="A_BErr" bioc:stroke="#B3261E" bioc:fill="#FFFFFF" color:background-color="#FFFFFF" color:border-color="#B3261E">
+        <dc:Bounds x="4927" y="1132" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="4890" y="1174" width="110" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_W_Start_W_GwNew_di" bpmnElement="Flow_W_Start_W_GwNew" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="518" y="780" />
+        <di:waypoint x="645" y="780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_GwNew_W_Register_di" bpmnElement="Flow_W_GwNew_W_Register" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="670" y="755" />
+        <di:waypoint x="670" y="600" />
+        <di:waypoint x="775" y="600" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="676" y="729" width="19.5" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_GwNew_W_Verify_di" bpmnElement="Flow_W_GwNew_W_Verify" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="695" y="780" />
+        <di:waypoint x="775" y="780" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="703" y="762" width="18" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_Register_W_GwJoin_di" bpmnElement="Flow_W_Register_W_GwJoin" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="905" y="600" />
+        <di:waypoint x="1010" y="600" />
+        <di:waypoint x="1010" y="755" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_Verify_W_GwJoin_di" bpmnElement="Flow_W_Verify_W_GwJoin" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="905" y="780" />
+        <di:waypoint x="985" y="780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_GwJoin_W_Session_di" bpmnElement="Flow_W_GwJoin_W_Session" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="1035" y="780" />
+        <di:waypoint x="1115" y="780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_Session_W_List_di" bpmnElement="Flow_W_Session_W_List" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="1245" y="780" />
+        <di:waypoint x="1285" y="780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_List_W_Slots_di" bpmnElement="Flow_W_List_W_Slots" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="1415" y="780" />
+        <di:waypoint x="1540" y="780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_Slots_W_Check_di" bpmnElement="Flow_W_Slots_W_Check" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="1670" y="780" />
+        <di:waypoint x="1710" y="780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_Check_W_GwOk_di" bpmnElement="Flow_W_Check_W_GwOk" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="1840" y="780" />
+        <di:waypoint x="1920" y="780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_GwOk_W_Create_di" bpmnElement="Flow_W_GwOk_W_Create" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="1970" y="780" />
+        <di:waypoint x="2050" y="780" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1978" y="762" width="19.5" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_GwOk_W_GwNeg_di" bpmnElement="Flow_W_GwOk_W_GwNeg" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="1945" y="755" />
+        <di:waypoint x="1945" y="530" />
+        <di:waypoint x="2965" y="530" />
+        <di:waypoint x="2965" y="575" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1951" y="729" width="18" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_Create_W_NotifyAdmin_di" bpmnElement="Flow_W_Create_W_NotifyAdmin" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="2180" y="780" />
+        <di:waypoint x="2220" y="780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_NotifyAdmin_H_Login_di" bpmnElement="Flow_W_NotifyAdmin_H_Login" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="2285" y="820" />
+        <di:waypoint x="2285" y="1440" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_H_Login_H_Review_di" bpmnElement="Flow_H_Login_H_Review" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="2350" y="1480" />
+        <di:waypoint x="2390" y="1480" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_H_Review_H_Decide_di" bpmnElement="Flow_H_Review_H_Decide" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="2520" y="1480" />
+        <di:waypoint x="2560" y="1480" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_H_Decide_H_Merge_di" bpmnElement="Flow_H_Decide_H_Merge" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="2690" y="1480" />
+        <di:waypoint x="2770" y="1480" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_H_BTimer_H_Merge_di" bpmnElement="Flow_H_BTimer_H_Merge" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="2455" y="1538" />
+        <di:waypoint x="2455" y="1700" />
+        <di:waypoint x="2795" y="1700" />
+        <di:waypoint x="2795" y="1505" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2461" y="1550" width="45.5" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_H_Merge_W_GwDec_di" bpmnElement="Flow_H_Merge_W_GwDec" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="2795" y="1455" />
+        <di:waypoint x="2795" y="805" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_GwDec_W_Confirm_di" bpmnElement="Flow_W_GwDec_W_Confirm" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="2820" y="780" />
+        <di:waypoint x="2900" y="780" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2828" y="762" width="19.5" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_GwDec_W_GwNeg_di" bpmnElement="Flow_W_GwDec_W_GwNeg" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="2795" y="755" />
+        <di:waypoint x="2795" y="600" />
+        <di:waypoint x="2940" y="600" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2801" y="729" width="18" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_GwNeg_W_Neg_di" bpmnElement="Flow_W_GwNeg_W_Neg" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="2990" y="600" />
+        <di:waypoint x="3070" y="600" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_Neg_W_EndNeg_di" bpmnElement="Flow_W_Neg_W_EndNeg" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="3200" y="600" />
+        <di:waypoint x="3287" y="600" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_Confirm_W_EvGw_di" bpmnElement="Flow_W_Confirm_W_EvGw" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="3030" y="780" />
+        <di:waypoint x="3110" y="780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_EvGw_W_TStart_di" bpmnElement="Flow_W_EvGw_W_TStart" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="3160" y="780" />
+        <di:waypoint x="3457" y="780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_EvGw_W_CCancel_di" bpmnElement="Flow_W_EvGw_W_CCancel" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="3135" y="805" />
+        <di:waypoint x="3135" y="920" />
+        <di:waypoint x="3627" y="920" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_CCancel_W_Cancel_di" bpmnElement="Flow_W_CCancel_W_Cancel" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="3663" y="920" />
+        <di:waypoint x="3750" y="920" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_Cancel_W_EndCancel_di" bpmnElement="Flow_W_Cancel_W_EndCancel" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="3880" y="920" />
+        <di:waypoint x="3967" y="920" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_TStart_W_InProg_di" bpmnElement="Flow_W_TStart_W_InProg" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="3493" y="780" />
+        <di:waypoint x="3920" y="780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_InProg_W_TEnd_di" bpmnElement="Flow_W_InProg_W_TEnd" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="4050" y="780" />
+        <di:waypoint x="4090" y="780" />
+        <di:waypoint x="4090" y="920" />
+        <di:waypoint x="4122" y="920" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_TEnd_W_Finish_di" bpmnElement="Flow_W_TEnd_W_Finish" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="4158" y="920" />
+        <di:waypoint x="4205" y="920" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_Finish_W_EndBooking_di" bpmnElement="Flow_W_Finish_W_EndBooking" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="4335" y="920" />
+        <di:waypoint x="4372" y="920" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_RStart_W_RCreate_di" bpmnElement="Flow_W_RStart_W_RCreate" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="4318" y="780" />
+        <di:waypoint x="4405" y="780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_RCreate_A_Prep_di" bpmnElement="Flow_W_RCreate_A_Prep" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="4470" y="820" />
+        <di:waypoint x="4470" y="1070" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_A_Prep_A_Search_di" bpmnElement="Flow_A_Prep_A_Search" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="4535" y="1110" />
+        <di:waypoint x="4575" y="1110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_A_Search_A_Send_di" bpmnElement="Flow_A_Search_A_Send" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="4705" y="1110" />
+        <di:waypoint x="4745" y="1110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_A_Send_A_Recv_di" bpmnElement="Flow_A_Send_A_Recv" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="4875" y="1110" />
+        <di:waypoint x="4915" y="1110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_A_Recv_A_Save_di" bpmnElement="Flow_A_Recv_A_Save" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="5045" y="1110" />
+        <di:waypoint x="5085" y="1110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_A_BErr_A_Fallback_di" bpmnElement="Flow_A_BErr_A_Fallback" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="4945" y="1168" />
+        <di:waypoint x="4945" y="1230" />
+        <di:waypoint x="5085" y="1230" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_A_Save_A_Merge_di" bpmnElement="Flow_A_Save_A_Merge" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="5215" y="1110" />
+        <di:waypoint x="5295" y="1110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_A_Fallback_A_Merge_di" bpmnElement="Flow_A_Fallback_A_Merge" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="5215" y="1230" />
+        <di:waypoint x="5320" y="1230" />
+        <di:waypoint x="5320" y="1135" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_A_Merge_W_RNotify_di" bpmnElement="Flow_A_Merge_W_RNotify" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="5320" y="1085" />
+        <di:waypoint x="5320" y="780" />
+        <di:waypoint x="5425" y="780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_RNotify_H_ROpen_di" bpmnElement="Flow_W_RNotify_H_ROpen" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="5490" y="820" />
+        <di:waypoint x="5490" y="1440" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_H_ROpen_H_Inspect_di" bpmnElement="Flow_H_ROpen_H_Inspect" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="5555" y="1480" />
+        <di:waypoint x="5595" y="1480" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_H_Inspect_H_GwConf_di" bpmnElement="Flow_H_Inspect_H_GwConf" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="5725" y="1480" />
+        <di:waypoint x="5805" y="1480" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_H_GwConf_H_SetMt_di" bpmnElement="Flow_H_GwConf_H_SetMt" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="5855" y="1480" />
+        <di:waypoint x="5935" y="1480" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="5863" y="1462" width="19.5" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_H_GwConf_W_RMerge_di" bpmnElement="Flow_H_GwConf_W_RMerge" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="5830" y="1505" />
+        <di:waypoint x="5830" y="1700" />
+        <di:waypoint x="7540" y="1700" />
+        <di:waypoint x="7540" y="805" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="5836" y="1517" width="18" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_H_SetMt_W_CancelBk_di" bpmnElement="Flow_H_SetMt_W_CancelBk" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="6000" y="1440" />
+        <di:waypoint x="6000" y="820" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_CancelBk_SUB_di" bpmnElement="Flow_W_CancelBk_SUB" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="6065" y="780" />
+        <di:waypoint x="6100" y="780" />
+        <di:waypoint x="6100" y="1480" />
+        <di:waypoint x="6150" y="1480" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_SUB_H_SetAv_di" bpmnElement="Flow_SUB_H_SetAv" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="7250" y="1480" />
+        <di:waypoint x="7305" y="1480" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_H_SetAv_W_RMerge_di" bpmnElement="Flow_H_SetAv_W_RMerge" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="7370" y="1440" />
+        <di:waypoint x="7370" y="780" />
+        <di:waypoint x="7515" y="780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_RMerge_W_RClose_di" bpmnElement="Flow_W_RMerge_W_RClose" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="7565" y="780" />
+        <di:waypoint x="7645" y="780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_W_RClose_W_REnd_di" bpmnElement="Flow_W_RClose_W_REnd" bioc:stroke="#37474F" color:border-color="#37474F">
+        <di:waypoint x="7775" y="780" />
+        <di:waypoint x="7862" y="780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_1xprwla_di" bpmnElement="Flow_1xprwla">
+        <di:waypoint x="2133" y="1480" />
+        <di:waypoint x="2220" y="1480" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_0rbg2mg_di" bpmnElement="Flow_0rbg2mg">
+        <di:waypoint x="7435" y="1480" />
+        <di:waypoint x="7622" y="1480" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DA_Supabase_di" bpmnElement="DA_Supabase" bioc:stroke="#5B2C91" color:border-color="#5B2C91">
+        <di:waypoint x="4640" y="1205" />
+        <di:waypoint x="4640" y="1150" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M_Login_di" bpmnElement="M_Login" bioc:stroke="#3949AB" color:border-color="#3949AB">
+        <di:waypoint x="500" y="210" />
+        <di:waypoint x="500" y="762" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="505" y="452" width="195.3" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M_List_di" bpmnElement="M_List" bioc:stroke="#3949AB" color:border-color="#3949AB">
+        <di:waypoint x="1350" y="740" />
+        <di:waypoint x="1350" y="210" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1306" y="472" width="88" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M_Date_di" bpmnElement="M_Date" bioc:stroke="#3949AB" color:border-color="#3949AB">
+        <di:waypoint x="1562" y="210" />
+        <di:waypoint x="1562" y="740" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1509" y="472" width="101" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M_Slots_di" bpmnElement="M_Slots" bioc:stroke="#3949AB" color:border-color="#3949AB">
+        <di:waypoint x="1648" y="740" />
+        <di:waypoint x="1648" y="210" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1618" y="472" width="63" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M_Req_di" bpmnElement="M_Req" bioc:stroke="#3949AB" color:border-color="#3949AB">
+        <di:waypoint x="1732" y="210" />
+        <di:waypoint x="1732" y="740" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1692" y="472" width="95" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M_Conf_di" bpmnElement="M_Conf" bioc:stroke="#3949AB" color:border-color="#3949AB">
+        <di:waypoint x="3010" y="740" />
+        <di:waypoint x="3010" y="188" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3015" y="472" width="107.1" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M_Neg_di" bpmnElement="M_Neg" bioc:stroke="#3949AB" color:border-color="#3949AB">
+        <di:waypoint x="3135" y="560" />
+        <di:waypoint x="3135" y="348" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3140" y="472" width="207.9" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M_Cancel_di" bpmnElement="M_Cancel" bioc:stroke="#3949AB" color:border-color="#3949AB">
+        <di:waypoint x="3645" y="370" />
+        <di:waypoint x="3645" y="902" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3650" y="452" width="126" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M_CancelOk_di" bpmnElement="M_CancelOk" bioc:stroke="#3949AB" color:border-color="#3949AB">
+        <di:waypoint x="3775" y="880" />
+        <di:waypoint x="3775" y="348" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3780" y="472" width="119.7" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M_Report_di" bpmnElement="M_Report" bioc:stroke="#3949AB" color:border-color="#3949AB">
+        <di:waypoint x="4300" y="210" />
+        <di:waypoint x="4300" y="762" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="4256" y="472" width="88" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M_Result_di" bpmnElement="M_Result" bioc:stroke="#3949AB" color:border-color="#3949AB">
+        <di:waypoint x="7710" y="740" />
+        <di:waypoint x="7710" y="188" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="7715" y="472" width="81.9" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

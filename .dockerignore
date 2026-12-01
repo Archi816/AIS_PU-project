@@ -1,0 +1,12 @@
+**
+!ai-service/
+!ai-service/Dockerfile
+!ai-service/requirements.txt
+!ai-service/app/
+!ai-service/app/**
+!ai-service/data/
+!ai-service/data/**
+!demand-data/
+!demand-data/config.json
+!demand-data/models/
+!demand-data/models/best_random_forest.pkl

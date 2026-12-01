@@ -4,7 +4,7 @@
 
 # Lab Equipment Management System
 
-LEMS is a web application for managing laboratory equipment, student bookings, and repair requests. It includes separate student and administrator workflows and an optional AI generated preliminary maintenance report.
+LEMS is a web application for managing laboratory equipment, student bookings, and repair requests. It includes separate student and administrator workflows, optional AI-generated preliminary maintenance reports, and synthetic demand forecasts.
 
 **Live application:** [lems-myroweb.polandcentral.cloudapp.azure.com](https://lems-myroweb.polandcentral.cloudapp.azure.com/)
 
@@ -13,7 +13,7 @@ LEMS is a web application for managing laboratory equipment, student bookings, a
 - Browse equipment, check availability, and request a booking.
 - Review, approve, and manage bookings and repair requests.
 - Track notifications and optional booking email updates.
-- Generate a preliminary equipment report with relevant documentation references.
+- Generate preliminary equipment reports with relevant documentation references and local demand forecasts.
 
 ## Run locally
 
@@ -39,7 +39,7 @@ The AI service is optional and runs separately. Configure `ai-service/.env` from
 |---|---|
 | `frontend/` | Static web UI served by nginx; proxies API requests. |
 | `backend/` | ASP.NET Core API, authentication, business rules, and background workers. |
-| `ai-service/` | FastAPI maintenance reports, equipment catalog, and document retrieval. |
+| `ai-service/` | FastAPI maintenance reports, local demand forecasts, equipment catalog, and document retrieval. |
 | `docs/` | Architecture, database, AI, and deployment notes. |
 
 ## Documentation

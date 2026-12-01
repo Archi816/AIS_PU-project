@@ -1,6 +1,6 @@
-# AI maintenance reports
+# AI maintenance reports and demand forecasts
 
-The AI feature creates a structured **preliminary** report for an existing repair request. It does not diagnose equipment, control devices, or replace technician review.
+The AI service creates structured **preliminary** reports for repair requests and local synthetic-data demand forecasts. Reports do not diagnose equipment, control devices, or replace technician review.
 
 ## Request path
 
@@ -11,6 +11,13 @@ The AI feature creates a structured **preliminary** report for an existing repai
 5. The backend stores the report or a safe error result with the repair request.
 
 Provider credentials and the shared service key belong only on servers. Do not place them in frontend code. The backend has a 90-second AI request timeout; there is no automatic provider fallback or retry.
+
+Demand forecasts follow a separate local inference path: the authenticated backend
+resolves equipment IDs, maps inventory prefixes to trained equipment types, and
+sends the request to the Python Random Forest endpoint. Forecasting does not call
+OpenRouter or Azure OpenAI. The model predicts aggregate type/day demand; rows for
+multiple devices of the same type repeat that aggregate estimate and are not
+independent per-device predictions.
 
 ## Retrieval modes
 

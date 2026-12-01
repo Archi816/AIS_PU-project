@@ -16,9 +16,16 @@ from fastapi.responses import JSONResponse
 
 from app.catalog import read_equipment, EquipmentNotFound, CatalogUnavailable
 
-from app.schemas import AnalysisRequest, AnalysisResponse, ErrorResponse
+from app.schemas import (
+    AnalysisRequest,
+    AnalysisResponse,
+    DemandForecastRequest,
+    DemandForecastResponse,
+    ErrorResponse,
+)
 from app.model_service import ModelUnavailable, analyze_with_model
 from app.retrieval import RetrievalUnavailable
+from app.demand_forecast import DemandModelUnavailable, forecast_demand
 
 @asynccontextmanager
 async def lifespan(app):
@@ -35,8 +42,8 @@ async def lifespan(app):
 
 app = FastAPI(
     title="LEMS AI Service",
-    description="English maintenance reports with local semantic retrieval and configurable model provider.",
-    version="0.7.0",
+    description="Maintenance reports and local synthetic-data demand forecasting.",
+    version="0.8.0",
     lifespan=lifespan,
     docs_url=None if settings().get("APP_ENV") == "production" else "/docs",
     redoc_url=None,
@@ -54,7 +61,7 @@ async def validation_error(request: Request, exc: RequestValidationError) -> JSO
     # Do not echo user descriptions or internal validation details in error responses.
     return JSONResponse(status_code=422, content={"error": {
         "code": "VALIDATION_ERROR",
-        "message": "Проверьте обязательные поля и их длину в документации API. Все значения должны быть непустыми строками; лишние поля не допускаются.",
+        "message": "Проверьте обязательные поля, допустимые значения и ограничения в документации API.",
     }})
 
 
@@ -103,6 +110,29 @@ def analyze(payload: AnalysisRequest):
         return JSONResponse(status_code=503, content={"error": {
             "code": "MODEL_UNAVAILABLE",
             "message": "Сервис модели временно недоступен. Проверьте настройки подключения или повторите запрос позже.",
+        }})
+
+
+@app.post(
+    "/api/v1/demand/forecast",
+    tags=["Demand"],
+    dependencies=[Depends(require_service_key)],
+    response_model=DemandForecastResponse,
+    responses={
+        401: {"model": ErrorResponse, "description": "Invalid service access key"},
+        422: {"model": ErrorResponse, "description": "Invalid request"},
+        503: {"model": ErrorResponse, "description": "Local demand model unavailable"},
+    },
+)
+def forecast(payload: DemandForecastRequest):
+    """Return local Random Forest demand predictions without calling a model provider."""
+    try:
+        return {"forecasts": forecast_demand(payload)}
+    except DemandModelUnavailable:
+        logging.getLogger("uvicorn.error").exception("Local demand model unavailable")
+        return JSONResponse(status_code=503, content={"error": {
+            "code": "DEMAND_MODEL_UNAVAILABLE",
+            "message": "Локальная модель прогноза спроса временно недоступна.",
         }})
 
 

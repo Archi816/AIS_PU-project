@@ -13,6 +13,7 @@ public record ProfileReq(string? Name, string? Surname, bool? EmailNotifications
 public record PasswordReq(string? CurrentPassword, string? NewPassword, string? ConfirmPassword);
 public record BookingReq(int EquipmentId, DateTime? Start, string? Description);
 public record RepairReq(int EquipmentId, string? Title, string? Description);
+public record DemandForecastReq(List<int>? EquipmentIds, DateOnly? StartDate, int? Days);
 public record CompleteReq(bool Working);
 
 /// <summary>HTTP endpoints. 'core' = Azure SQL (users, sessions, equipment); 'ops' = PostgreSQL (bookings, repairs, notifications, activity).</summary>
@@ -22,6 +23,11 @@ public static class Api
     static readonly Regex AnyEmail = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.Compiled);
     static readonly Regex PersonName = new(@"^\p{L}[\p{L} '\-]*$", RegexOptions.Compiled);
     static readonly Regex StudentEmail = new(@"^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*@student\.tuke\.sk$", RegexOptions.Compiled);
+    static readonly IReadOnlyDictionary<string, string> DemandEquipmentTypes = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["PC"] = "PC", ["LAP"] = "LAP", ["PRN"] = "PRN", ["ROB"] = "ROB",
+        ["ARD"] = "ARD", ["RPI"] = "RPI", ["MUL"] = "MUL"
+    };
 
     // ---------- helpers ----------
     static IResult Err(int code, string msg, object? fields = null) => Results.Json(new { error = msg, fields }, statusCode: code);
@@ -112,6 +118,7 @@ public static class Api
         api.MapGet("/auth/me", Me_);
 
         api.MapGet("/dashboard", Dashboard);
+        api.MapPost("/demand/forecast", ForecastDemand);
 
         api.MapGet("/equipment", ListEquipment);
         api.MapPost("/equipment", CreateEquipment);
@@ -261,6 +268,53 @@ public static class Api
             };
         }
         return Results.Ok(new { equipment = new { available, reserved, maintenance, total = available + reserved + maintenance }, admin, feed });
+    }
+
+    static bool TryDemandEquipmentType(string inventoryNumber, out string equipmentType)
+    {
+        var separator = inventoryNumber.IndexOf('-');
+        if (separator > 0 && DemandEquipmentTypes.TryGetValue(
+                inventoryNumber[..separator].ToUpperInvariant(), out var mapped))
+        {
+            equipmentType = mapped;
+            return true;
+        }
+        equipmentType = "";
+        return false;
+    }
+
+    static async Task<IResult> ForecastDemand(
+        DemandForecastReq req,
+        HttpContext http,
+        CoreDb core,
+        AiClient ai)
+    {
+        if (Security.Current(http) == null) return Unauth();
+        var equipmentIds = req.EquipmentIds;
+        if (equipmentIds == null || equipmentIds.Count is < 1 or > 100)
+            return Err(400, "Select between 1 and 100 equipment items");
+        if (equipmentIds.Any(id => id <= 0) || equipmentIds.Distinct().Count() != equipmentIds.Count)
+            return Err(400, "Equipment IDs must be positive and unique");
+        if (req.StartDate is not DateOnly startDate) return Err(400, "Start date is required");
+        if (req.Days is not int days || days is < 1 or > 7)
+            return Err(400, "Forecast days must be between 1 and 7");
+
+        var selected = await core.Equipment
+            .Where(e => equipmentIds.Contains(e.Id))
+            .ToListAsync();
+        if (selected.Count != equipmentIds.Count) return NotFound("Equipment");
+
+        var devices = new List<DemandForecastDevice>(selected.Count);
+        foreach (var equipment in selected)
+        {
+            if (!TryDemandEquipmentType(equipment.InventoryNumber, out var equipmentType))
+                return Err(400, $"Equipment {equipment.InventoryNumber} has no supported demand type");
+            devices.Add(new DemandForecastDevice(equipment.InventoryNumber, equipmentType));
+        }
+
+        var response = await ai.ForecastAsync(
+            devices, startDate, days, http.RequestAborted);
+        return Results.Content(response.Json, "application/json", statusCode: response.StatusCode);
     }
 
     // ---------- equipment (Core) ----------

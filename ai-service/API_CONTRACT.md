@@ -1,9 +1,12 @@
-# LEMS maintenance API — team integration (v0.7.0)
+# LEMS AI API — team integration (v0.8.0)
 
 C# backend → Python service → model provider. Frontend talks to C#, which checks
 student sessions, roles and permission to view/analyze the ticket. Do not put the
 service key or provider credentials into browser code. No user impersonation or
 conversation history is implemented here.
+
+Demand forecasts use a local Random Forest and synthetic training data; they do
+not call OpenRouter or Azure OpenAI.
 
 ## Required configuration in C#
 
@@ -88,6 +91,7 @@ All handled errors use `{"error":{"code":"...","message":"..."}}`.
 | 503 | RETRIEVAL_UNAVAILABLE | Operator prepares local embedding model. |
 | 503 | MODEL_UNAVAILABLE | Provider config, quota, timeout, refusal or invalid JSON. |
 | 503 | NOT_READY | /ready check failed. |
+| 503 | DEMAND_MODEL_UNAVAILABLE | Operator checks the local model artifact and demand calendar configuration. |
 
 Use codes, not message text, for logic. Do not retry repeatedly: a timeout may
 follow provider processing. Offer a manual retry. Neither provider is automatically
@@ -101,8 +105,65 @@ replaced by another; Azure is opt-in via server configuration.
 - GET /api/v1/equipment: requires key; lists catalog records. No public write API.
 - /docs and /openapi.json: development only; hidden with APP_ENV=production.
 
-Successful POST schema remains compatible with 0.6.0. Version 0.7.0 adds required
-service authentication. The core backend still owns user sessions and authorization.
+## POST /api/v1/demand/forecast
+
+Headers: Content-Type: application/json, X-Service-Key: private shared value.
+
+```json
+{
+  "equipment": [
+    {"equipment_id": "PRN-001", "equipment_type": "PRN"}
+  ],
+  "start_date": "2026-12-01",
+  "days": 7
+}
+```
+
+`equipment` must contain 1–100 unique IDs. Supported type codes are `PC`, `LAP`,
+`PRN`, `ROB`, `ARD`, `RPI`, and `MUL`; the C# backend maps inventory-number
+prefixes explicitly and does not infer demand type from the broad category.
+`days` is 1–7. The start date is included in the forecast.
+
+Illustrative successful response (the values are not measured demand):
+
+```json
+{
+  "forecasts": [{
+    "equipment_id": "PRN-001",
+    "date": "2026-12-01",
+    "predicted_demand": 15,
+    "model": "random forest",
+    "model_version": "v1",
+    "data_source": "synthetic"
+  }]
+}
+```
+
+The model was trained on aggregate equipment-type/day demand. To satisfy the
+per-device response contract, the same type/day estimate is returned for each
+requested device of that type; it is not an individual-device estimate and must
+not be summed across devices as if independently predicted. `predicted_demand`
+is the nonnegative nearest-integer estimate of daily one-hour booking requests,
+not a forecast for a specific hour. The synthetic training data ends on
+2026-08-31; forecasts after that date apply the learned calendar patterns without
+recent observed demand or a time-trend feature. Results are scenario estimates,
+not measured TUKE demand.
+
+| HTTP | code | Client action |
+|---|---|---|
+| 401 | UNAUTHORIZED | Check the private service credential. |
+| 422 | VALIDATION_ERROR | Correct the request shape, supported equipment type, or horizon. |
+| 503 | DEMAND_MODEL_UNAVAILABLE | Operator checks the local model artifact and demand calendar configuration. |
+
+The authenticated C# application exposes this through `POST /api/demand/forecast`
+using its normal session cookie and CSRF header. Its request is
+`{"equipmentIds":[1],"startDate":"2026-12-01","days":7}`; the backend resolves
+the equipment records and maps their inventory prefixes before calling this
+private Python endpoint.
+
+Successful maintenance POST schema remains compatible with 0.6.0. Version 0.7.0
+added required service authentication. Version 0.8.0 adds local demand forecasting;
+the core backend still owns user sessions and authorization.
 
 
 ### Retrieval modes

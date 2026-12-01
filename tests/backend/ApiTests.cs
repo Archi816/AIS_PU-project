@@ -71,6 +71,15 @@ public class ApiTests : IClassFixture<LemsFactory>
         var r = await f.NewClient().GetAsync("/api/health");
         Assert.Equal(HttpStatusCode.OK, r.StatusCode);
     }
+    [Fact] public async Task Demand_forecast_requires_login_and_rejects_invalid_horizon()
+    {
+        var body = new { equipmentIds = new[] { 1 }, startDate = "2026-12-01", days = 8 };
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await f.NewClient().PostAsJsonAsync("/api/demand/forecast", body)).StatusCode);
+        var student = await f.Student();
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await student.PostAsJsonAsync("/api/demand/forecast", body)).StatusCode);
+    }
     [Fact] public async Task Login_wrong_password_is_401()
     {
         var r = await f.NewClient().PostAsJsonAsync("/api/auth/login", new { email = "admin@lems.local", password = "nope-nope1" });

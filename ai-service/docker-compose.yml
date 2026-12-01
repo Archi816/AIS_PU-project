@@ -1,7 +1,9 @@
 # Python AI service, run SEPARATELY from the backend. Secrets in ai-service/.env
 services:
   ai-service:
-    build: .
+    build:
+      context: ..
+      dockerfile: ai-service/Dockerfile
     image: lems-ai-service
     container_name: lems-ai-service
     env_file: .env
