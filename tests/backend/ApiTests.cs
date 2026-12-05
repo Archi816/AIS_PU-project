@@ -76,9 +76,12 @@ public class ApiTests : IClassFixture<LemsFactory>
         var body = new { equipmentIds = new[] { 1 }, startDate = "2026-12-01", days = 8 };
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await f.NewClient().PostAsJsonAsync("/api/demand/forecast", body)).StatusCode);
-        var student = await f.Student();
-        Assert.Equal(HttpStatusCode.BadRequest,
+        var student = await f.Student();   // forecasts are an administrator tool
+        Assert.Equal(HttpStatusCode.Forbidden,
             (await student.PostAsJsonAsync("/api/demand/forecast", body)).StatusCode);
+        var admin = await f.Admin();
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await admin.PostAsJsonAsync("/api/demand/forecast", body)).StatusCode);
     }
     [Fact] public async Task Login_wrong_password_is_401()
     {

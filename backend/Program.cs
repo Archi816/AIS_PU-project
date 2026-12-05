@@ -24,6 +24,7 @@ builder.Services.AddDbContext<OpsDb>(o => UseProvider(o, builder.Configuration, 
 
 builder.Services.Configure<LemsOptions>(builder.Configuration.GetSection("Lems"));
 builder.Services.Configure<SecurityOptions>(builder.Configuration.GetSection("Security"));
+builder.Services.Configure<DemandOptions>(builder.Configuration.GetSection("Demand"));
 builder.Services.AddSingleton<LoginThrottle>();
 builder.Services.AddScoped<AiClient>();
 builder.Services.AddHttpClient("ai", c =>
@@ -61,6 +62,7 @@ using (var scope = app.Services.CreateScope())
     core.Database.EnsureCreated();
     ops.Database.EnsureCreated();
     SchemaUpgrade.Core(core, app.Logger);   // adds columns introduced after the first release to existing databases
+    SchemaUpgrade.Ops(ops, app.Logger);     // adds the demand-module tables to an existing Ops database (EnsureCreated skips it)
     // No migrations yet: EnsureCreated only builds a NEW database. Fail early with a clear message if an older one is in use.
     try { _ = core.EquipmentImages.Any(); _ = core.UserSessions.Any(); _ = ops.Notifications.Any(); }
     catch (Exception ex)
