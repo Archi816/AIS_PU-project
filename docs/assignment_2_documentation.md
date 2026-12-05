@@ -43,9 +43,11 @@ Two visualizations are created to present the main characteristics of the datase
 1. **Daily Equipment Demand Over Time:** Shows changes in equipment demand throughout the simulated period and helps identify seasonal patterns, academic peaks, and demand fluctuations.
 2. **Equipment Demand Distribution:** Compares demand across equipment types to identify the most frequently requested categories and differences in usage.
 
-![HeatMap](docs/assets/demand_heatmap.png)
-![OverTime](docs/assets/demand_over_time.png)
-![Capacity](docs/assets/demand_vs_capacity.png)
+![HeatMap](../docs/assets/demand_heatmap.png)
+
+![OverTime](../docs/assets/demand_over_time.png)
+
+![Capacity](../docs/assets/demand_vs_capacity.png)
 
 ### Description of Analytical Visualizations
 
