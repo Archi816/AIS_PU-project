@@ -1,6 +1,6 @@
 # Assignment 2 Documentation
 
-# 1. Dataset Preparation, Exploratory Data Analysis & Visualization
+## 1. Dataset Preparation, Exploratory Data Analysis & Visualization
 
 **Objective:** Use a dataset containing at least 1,000 records, generate or collect data, perform data cleaning and validation, analyze the data, and create at least two visualizations.
 
