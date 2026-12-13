@@ -21,8 +21,10 @@ export function mockApi(role) {
       state: STATUS[k] === 'MAINTENANCE' ? 'maintenance' : i % 4 === 0 ? 'taken' : i === 1 ? 'mine' : i === 2 ? 'past' : 'free' })) }));
   const bookingsList = [1, 2, 3].map(i => ({ id: i, equipmentId: 1, equipmentTitle: 'Arduino', inventoryNumber: 'ARD-001', location: 'Lab', userId: 2, studentName: 'Jan Novak', studentEmail: 'j@x.sk', description: i === 1 ? EVIL : 'Experiment ' + i,
     start: iso(0).slice(0, 11) + String(10 + i).padStart(2, '0') + ':00:00', end: iso(0).slice(0, 11) + String(11 + i).padStart(2, '0') + ':00:00', status: ['PENDING', 'CONFIRMED', 'FINISHED'][i - 1], createdAt: iso(-i), canCancel: i < 3, canDecide: role === 'ADMIN' && i === 1 }));
-  return (path) => {
+  const demo = demandData();
+  const fn = (path, method = 'GET', body = null) => {
     const p = path.split('?')[0];
+    if (p.startsWith('/demand')) return demo.handle(p, path, method, body, role);
     if (p === '/auth/me') return me;
     if (p === '/notifications') return { unread: 1, total: 2, page: 1, pageSize: 15, items: [{ id: 2, message: EVIL, isRead: false, createdAt: iso(-1) }, { id: 1, message: 'Your booking of Arduino was confirmed.', isRead: true, createdAt: iso(-30) }] };
     if (p === '/profile') return me;
@@ -48,5 +50,50 @@ export function mockApi(role) {
     if (p === '/bookings') return bookingsList;
     if (p === '/repairs') return [repair(1, 'AWAITING_REVIEW', { ok: true, report }), repair(2, 'IN_REPAIR', { ok: false, code: 'MODEL_UNAVAILABLE', message: 'x' }), repair(3, 'RESOLVED', null), repair(4, 'NO_REPAIR_REQUIRED', null)];
     throw new Error('unmocked ' + path);
+  };
+  fn.demand = demo;
+  return fn;
+}
+
+/* ---------- demand forecast mock (state is mutable so tests can switch scenarios) ---------- */
+const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+export function demandData() {
+  const state = { mlDown: false, empty: false, calls: [], failDecision: 0 };
+  const row = (type, i, predicted, cap, units = 1, risk) => ({ equipmentType: type, date: day(i), predictedDemand: predicted, capacityHours: cap, availableUnits: units, deficitHours: Math.max(0, predicted - cap),
+    ratio: cap ? predicted / cap : 0, risk: risk || (cap === 0 ? 'NO_CAPACITY' : predicted > cap ? 'DEFICIT' : predicted >= .85 * cap ? 'HIGH' : predicted <= .4 * cap ? 'LOW' : 'NORMAL'),
+    model: 'random_forest', modelVersion: 'v1', dataSource: 'synthetic', createdAt: new Date().toISOString().slice(0, 19), runId: 'run-2' });
+  const items = () => state.empty ? [] : [
+    ...[15, 16, 14, 9, 5, 3, 12].map((v, i) => row('PRN', i, v, 12)),
+    ...[3, 4, 3, 5, 4, 2, 3].map((v, i) => row('ARD', i, v, 12)),
+    ...[20, 3, 3, 3, 3, 3, 3].map((v, i) => row('PC', i, v, 12))];
+  const rec = (id, type, status, extra = {}) => ({ id, runId: 'run-2', type, equipmentType: 'PRN', equipment: { id: 3, inventoryNumber: 'PRN-001', title: '3D printer', location: 'Prototyping Lab' }, alternativeEquipment: null,
+    date: day(1), windowStart: null, windowEnd: null, title: 'Title ' + id, rationale: 'Because of reasons ' + id, factors: { ratio: 1.33, deficitDays: 3, relocationCandidate: null }, predictedDemand: 16, capacityHours: 12, deficitHours: 4,
+    status, decidedBy: null, decidedAt: null, decisionNote: null, ...extra });
+  const recs = [
+    rec(1, 'ALTERNATIVE', 'PENDING', { title: 'Move the printing to a calmer day', windowStart: day(3) + 'T09:00:00', windowEnd: day(3) + 'T10:00:00', rationale: EVIL }),
+    rec(2, 'MAINTENANCE_WINDOW', 'PENDING', { equipmentType: 'ARD', equipment: { id: 1, inventoryNumber: 'ARD-001', title: 'Arduino', location: 'Lab' }, windowStart: day(5) + 'T13:00:00', windowEnd: day(5) + 'T16:00:00', title: 'Maintenance window for ARD-001', factors: { priority: 'HIGH', openRepair: true } }),
+    rec(3, 'CAPACITY_INCREASE', 'PENDING', { title: 'Add one more 3D printer', factors: { deficitDaysInHorizon: 5, suggestedExtraUnits: 1, unitCostEur: null } }),
+    rec(4, 'ALTERNATIVE', 'APPROVED', { decidedBy: 'Admin User', decidedAt: new Date().toISOString().slice(0, 19), decisionNote: 'Checked with the technician' })];
+  return {
+    state, recs,
+    handle(p, path, method, body, role) {
+      if (role !== 'ADMIN' && p !== '/demand/alternatives') throw Object.assign(new Error('forbidden'), { status: 403, body: { error: 'You do not have permission to do this' } });
+      state.calls.push([method, path, body]);
+      if (p === '/demand/forecasts') return { items: items(), runs: state.empty ? [] : [{ runId: 'run-2', createdAt: new Date().toISOString().slice(0, 19), types: ['ARD', 'PC', 'PRN'], model: 'random_forest', modelVersion: 'v1', dataSource: 'synthetic' }, { runId: 'run-1', createdAt: iso(-48), types: ['PRN'], model: 'random_forest', modelVersion: 'v1', dataSource: 'synthetic' }] };
+      if (p === '/demand/recommendations') return { items: state.empty ? [] : recs };
+      if (p === '/demand/forecast') {
+        if (state.mlDown) throw Object.assign(new Error('down'), { status: 503, body: { error: 'Demand forecast is temporarily unavailable. Bookings and all other functions work normally. The ML service is not reachable.', code: 'AI_UNREACHABLE', extra: { mlUnavailable: true, reservationsUnaffected: true } } });
+        state.empty = false; return { runId: 'run-3', forecasts: items(), recommendations: recs };
+      }
+      const m = p.match(/^\/demand\/recommendations\/(\d+)\/decision$/);
+      if (m) {
+        if (state.failDecision) throw Object.assign(new Error('conflict'), { status: 409, body: { error: 'This recommendation has already been decided or replaced by a newer forecast' } });
+        const r = recs.find(x => x.id === Number(m[1])); r.status = body.decision; r.decidedBy = 'Admin User'; r.decidedAt = new Date().toISOString().slice(0, 19); r.decisionNote = body.note; return r;
+      }
+      if (p === '/demand/alternatives') return state.noAlt ? { requested: {}, sameEquipment: [], otherEquipment: [] } : { requested: { equipmentId: 1 },
+        sameEquipment: [{ start: day(1) + 'T10:00:00', end: day(1) + 'T11:00:00' }, { start: day(1) + 'T11:00:00', end: day(1) + 'T12:00:00' }],
+        otherEquipment: [{ equipmentId: 9, inventoryNumber: 'RPI-001', title: 'Raspberry Pi kit', location: 'Electronics Lab', sameType: false, start: day(1) + 'T08:00:00', end: day(1) + 'T09:00:00' }] };
+      throw new Error('unmocked ' + path);
+    },
   };
 }
