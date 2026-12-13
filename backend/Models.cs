@@ -157,6 +157,9 @@ public class OpsDb(DbContextOptions<OpsDb> options) : DbContext(options)
     public DbSet<RepairRequest> RepairRequests => Set<RepairRequest>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<ActivityEvent> Activity => Set<ActivityEvent>();
+    public DbSet<DemandRequest> DemandRequests => Set<DemandRequest>();
+    public DbSet<DemandForecast> DemandForecasts => Set<DemandForecast>();
+    public DbSet<DemandRecommendation> DemandRecommendations => Set<DemandRecommendation>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder c)
     {
@@ -178,6 +181,11 @@ public class OpsDb(DbContextOptions<OpsDb> options) : DbContext(options)
         mb.Entity<Booking>().HasIndex(b => b.UserId);
         mb.Entity<RepairRequest>().HasIndex(r => r.EquipmentId);
         mb.Entity<Notification>().HasIndex(n => n.UserId);
+        // Demand module. Index names are fixed because SchemaUpgrade.Ops creates the same indexes in existing databases.
+        mb.Entity<DemandRequest>().HasIndex(r => new { r.UserId, r.EquipmentId, r.RequestedStart }).IsUnique()
+            .HasDatabaseName("ux_demand_requests_user_equipment_start");   // the same attempt is counted once
+        mb.Entity<DemandForecast>().HasIndex(f => new { f.EquipmentType, f.ForecastDate }).HasDatabaseName("ix_demand_forecasts_type_date");
+        mb.Entity<DemandRecommendation>().HasIndex(r => new { r.Status, r.EquipmentType }).HasDatabaseName("ix_demand_recommendations_status_type");
         ModelRules.SnakeColumns(mb);
     }
 }

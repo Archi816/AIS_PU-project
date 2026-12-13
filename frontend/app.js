@@ -22,7 +22,7 @@ async function api(path, method = 'GET', body) {
   const res = await fetch('/api' + path, { method, headers: body ? { 'Content-Type': 'application/json', 'X-Requested-With': 'LEMS' } : { 'X-Requested-With': 'LEMS' }, body: body ? JSON.stringify(body) : undefined });
   let data = null; try { data = await res.json(); } catch { }
   if (res.status === 401 && path !== '/auth/login') { user = null; showAuth('login'); throw { handled: true }; }
-  if (!res.ok) throw { status: res.status, message: data?.error || 'Request failed', fields: data?.fields || {} };
+  if (!res.ok) throw { status: res.status, message: data?.error || 'Request failed', fields: data?.fields || {}, code: data?.code || null, extra: data?.extra || null };
   return data;
 }
 
@@ -61,7 +61,7 @@ let sched = { date: ymd(new Date()), all: false }, dashBk = 'all', invState = { 
 function showAuth(mode, errors = {}, msg = '', vals = {}) {
   clearTimers();
   const reg = mode === 'register';
-  $app.innerHTML = `<div class="auth"><section class="hero"><img class="hero-logo" src="wordmark.svg?v=7" alt="LEMS">
+  $app.innerHTML = `<div class="auth"><section class="hero"><img class="hero-logo" src="wordmark.svg?v=8" alt="LEMS">
       <div class="hero-body"><div class="eyebrow">Technical University of Košice</div><h1>Laboratory Equipment<br>Management System</h1>
         <p class="lead">Book equipment by the hour, follow every decision and report faults.</p></div>
       <div class="ruler" aria-hidden="true"></div></section>
@@ -114,11 +114,12 @@ const ICON = {
   profile: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>'),
   reports: svg('<path d="M3 3v18h18"/><path d="M8 17v-5M13 17V7M18 17v-8"/>'),
   help: svg('<circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 015.8 1c0 2-3 2.5-3 4M12 17h.01"/>'),
-  info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>')
+  info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'),
+  demand: svg('<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/><path d="M16 8h3v3"/>')
 };
 const NAV = () => isAdmin()
   ? [['Main', [['dashboard', 'Dashboard'], ['equipment', 'Equipment'], ['calendar', 'Calendar'], ['bookings', 'Bookings']]],
-     ['Admin', [['inventory', 'Inventory'], ['repairs', 'Repair Requests'], ['students', 'Students'], ['reports', 'Reports']]],
+     ['Admin', [['inventory', 'Inventory'], ['repairs', 'Repair Requests'], ['students', 'Students'], ['reports', 'Reports'], ['demand', 'Demand Forecast']]],
      ['Account', [['notifications', 'Notifications'], ['profile', 'Profile']]]]
   : [['Main', [['dashboard', 'Dashboard'], ['equipment', 'Equipment'], ['calendar', 'Calendar'], ['bookings', 'My Bookings'], ['repairs', 'Report Issue']]],
      ['Account', [['notifications', 'Notifications'], ['profile', 'Profile'], ['help', 'Rules & Help']]]];
@@ -130,7 +131,7 @@ function shell(page) {
   const link = ([k, t]) => `<a href="#/${k}" class="${k === page ? 'active' : ''}">${(NAV_ICON[k] ? NAV_ICON[k]() : ICON[k])}<span>${esc(t)}</span></a>`;
   $app.innerHTML = `<div class="shell">
     <aside class="side" id="side">
-      <a class="brand" href="#/dashboard"><img class="logo" src="logo.svg?v=7" alt=""><b>LEMS<i>.</i></b></a>
+      <a class="brand" href="#/dashboard"><img class="logo" src="logo.svg?v=8" alt=""><b>LEMS<i>.</i></b></a>
       <nav class="nav">${NAV().map(([h, items]) => `<div class="nav-h">${h}</div>${items.map(link).join('')}`).join('')}</nav>
       <div class="side-user"><button class="acct" id="acct" aria-label="Account menu"><span class="avatar">${esc(ini)}</span><span class="who"><b>${esc(user.name)} ${esc(user.surname)}</b><span class="role">${role}</span></span></button>
         <div class="drop up" id="menu" hidden><div class="it"><small>Signed in as</small><br><b>${esc(user.email)}</b><br><small>${role}</small></div>
@@ -180,10 +181,10 @@ async function loadNotes(markRead) {
 
 
 /* ---------- router ---------- */
-const ADMIN_ONLY = ['inventory', 'students', 'reports'], STUDENT_ONLY = ['help'];
+const ADMIN_ONLY = ['inventory', 'students', 'reports', 'demand'], STUDENT_ONLY = ['help'];
 async function route() {
   if (!user) { try { user = await api('/auth/me'); } catch { if (!$app.querySelector('.auth')) showAuth('login'); return; } }
-  const pages = { dashboard, equipment, calendar, bookings, repairs, inventory, students, reports, notifications, profile, help };
+  const pages = { dashboard, equipment, calendar, bookings, repairs, inventory, students, reports, demand, notifications, profile, help };
   let page = (location.hash.replace('#/', '') || 'dashboard').split('?')[0];
   if (!pages[page] || (ADMIN_ONLY.includes(page) && !isAdmin()) || (STUDENT_ONLY.includes(page) && isAdmin())) page = 'dashboard';
   clearTimers(); shell(page);
@@ -355,7 +356,7 @@ async function bookModal(e, refresh, opts = {}) {
   let sel = null, pre = opts.start || null; const today = new Date();
   modal(`<h2>Book ${esc(e.title)}</h2><p class="sub" style="margin-bottom:0">${esc(e.inventoryNumber)} · ${esc(e.location)}${e.status === 'RESERVED' ? ' · currently in use, pick a free slot for another time' : ''}</p>
     <label>Date</label><input type="date" id="bd" value="${pre ? pre.slice(0, 10) : ymd(today)}" min="${ymd(today)}">
-    <label>Available one-hour slots</label><div class="slots" id="slots"></div><div id="e-start"></div>
+    <label>Available one-hour slots</label><div class="slots" id="slots"></div><div id="e-start"></div><div id="alts" aria-live="polite"></div>
     <label>Purpose</label><textarea id="bdesc" rows="3" maxlength="500" placeholder="What will you use the equipment for?"></textarea><div id="e-desc"></div><div id="e-gen"></div>
     <div class="foot"><button class="btn" id="cx">Cancel</button><button class="btn primary" id="ok">Submit request</button></div>`, (m, close) => {
     const loadSlots = async () => {
@@ -371,13 +372,34 @@ async function bookModal(e, refresh, opts = {}) {
         : d.slots.some(s => s.state === 'free') ? '' : 'No free slots on this date - choose another day.';
       m.querySelector('#e-start').innerHTML = note ? `<div class="err">${note}</div>` : '';
       m.querySelector('#slots').innerHTML = d.slots.map(s => {
-        const free = s.state === 'free';
-        return `<button class="slot" data-s="${s.start}" ${free ? '' : 'disabled'} title="${s.state}">${fmtT(s.start)}–${fmtT(s.end)}${s.state === 'mine' ? '<br><small>yours</small>' : s.state === 'taken' ? '<br><small>taken</small>' : ''}</button>`;
+        const free = s.state === 'free', taken = s.state === 'taken';   // a taken slot can be tried: LEMS then notes the demand and offers alternatives
+        return `<button class="slot${taken ? ' taken' : ''}" data-s="${s.start}" ${free || taken ? '' : 'disabled'} title="${taken ? 'taken - click to see alternatives' : s.state}">${fmtT(s.start)}–${fmtT(s.end)}${s.state === 'mine' ? '<br><small>yours</small>' : s.state === 'taken' ? '<br><small>taken</small>' : ''}</button>`;
       }).join('');
-      m.querySelectorAll('.slot:not(:disabled)').forEach(b => b.onclick = () => { m.querySelectorAll('.slot').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); sel = b.dataset.s; });
+      m.querySelectorAll('.slot:not(:disabled)').forEach(b => b.onclick = () => {
+        m.querySelectorAll('.slot').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); sel = b.dataset.s;
+        if (b.classList.contains('taken')) showAlternatives(sel); else m.querySelector('#alts').innerHTML = '';
+      });
       if (pre) { m.querySelector(`.slot[data-s="${pre}"]:not(:disabled)`)?.click(); pre = null; }
     };
-    m.querySelector('#bd').onchange = () => { pre = null; loadSlots(); }; loadSlots();
+    /* demand module: this hour is taken -> same equipment at nearby free hours, or other (compatible) equipment free at that hour */
+    const showAlternatives = async start => {
+      const box = m.querySelector('#alts'); box.innerHTML = '<div class="alts"><small>Looking for alternatives…</small></div>';
+      let a; try { a = await api(`/demand/alternatives?equipmentId=${e.id}&start=${encodeURIComponent(start)}`); }
+      catch (er) { box.innerHTML = er.handled ? '' : '<div class="alts"><small>Alternatives are not available right now. You can still pick another slot.</small></div>'; return; }
+      const when = s => new Date(s).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const same = a.sameEquipment.map(s => `<button class="chip-btn" data-same="${esc(s.start)}">${esc(when(s.start))}</button>`).join('');
+      const other = a.otherEquipment.map(o => `<button class="chip-btn" data-eq="${o.equipmentId}">${esc(o.title)} <small>${esc(o.inventoryNumber)}${o.sameType ? '' : ' · compatible'} · ${esc(fmtT(o.start))}</small></button>`).join('');
+      box.innerHTML = `<div class="alts"><b>This hour is taken.</b> Try an alternative:
+        ${same ? `<div class="alts-h">Same equipment, other time</div><div class="alts-l">${same}</div>` : ''}
+        ${other ? `<div class="alts-h">Other equipment, same hour</div><div class="alts-l">${other}</div>` : ''}
+        ${same || other ? '' : '<div class="alts-h">No free alternative was found nearby. Please choose another day.</div>'}</div>`;
+      box.querySelectorAll('[data-same]').forEach(b => b.onclick = () => { pre = b.dataset.same; m.querySelector('#bd').value = pre.slice(0, 10); box.innerHTML = ''; loadSlots(); });
+      box.querySelectorAll('[data-eq]').forEach(b => b.onclick = () => {
+        const o = a.otherEquipment.find(x => String(x.equipmentId) === b.dataset.eq);
+        close(); bookModal({ id: o.equipmentId, title: o.title, inventoryNumber: o.inventoryNumber, location: o.location, status: 'AVAILABLE' }, refresh, { start: o.start });
+      });
+    };
+    m.querySelector('#bd').onchange = () => { pre = null; m.querySelector('#alts').innerHTML = ''; loadSlots(); }; loadSlots();
     m.querySelector('#cx').onclick = close;
     m.querySelector('#ok').onclick = async () => {
       m.querySelectorAll('.err').forEach(x => x.remove());
@@ -388,7 +410,7 @@ async function bookModal(e, refresh, opts = {}) {
         if (er.handled) return;
         m.querySelector('#e-start').innerHTML = fieldErr(er.fields, 'start'); m.querySelector('#e-desc').innerHTML = fieldErr(er.fields, 'description');
         if (!Object.keys(er.fields).length) m.querySelector('#e-gen').innerHTML = `<div class="alert">${esc(er.message)}</div>`;
-        if (er.status === 409) loadSlots();
+        if (er.status === 409) { const tried = sel; await loadSlots(); if (tried) showAlternatives(tried); }
       }
     };
   });
@@ -778,6 +800,158 @@ async function reports(view) {
     document.getElementById('rep-days').onchange = e => { repDays = Number(e.target.value); draw(); };
   };
   await draw();
+}
+
+/* ---------- demand forecast (admin) ----------
+   Talks only to the C# API (/api/demand/*). The ML service is never called from the browser, and a failing forecast never touches bookings. */
+const DEMAND_TYPES = ['PC', 'LAP', 'PRN', 'ROB', 'ARD', 'RPI', 'MUL'];
+const demandTypeOf = inv => { const p = String(inv || '').split('-')[0].toUpperCase(); return DEMAND_TYPES.includes(p) ? p : null; };
+const REC_LABEL = { ALTERNATIVE: 'Alternative slot or device', MAINTENANCE_WINDOW: 'Preventive maintenance window', CAPACITY_INCREASE: 'Increase capacity' };
+let dem = { type: '', runId: '', tab: 'PENDING' };
+
+const humanKey = k => String(k).replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').toLowerCase().replace(/^\w/, c => c.toUpperCase());
+function factorValue(v) {
+  if (v === null || v === undefined || v === '') return '–';
+  if (typeof v === 'boolean') return v ? 'yes' : 'no';
+  if (Array.isArray(v)) return v.length ? v.map(factorValue).join(', ') : '–';
+  if (typeof v === 'object') return Object.entries(v).map(([k, x]) => `${humanKey(k)}: ${factorValue(x)}`).join('; ');
+  return String(v);
+}
+const dayLabel = iso => new Date(iso.slice(0, 10) + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+
+/* predicted demand (bars) against available capacity (dashed line); the part of demand above capacity is the deficit */
+function demandChart(rows) {
+  const W = 920, H = 280, L = 40, R = 12, T = 18, B = 40, iw = W - L - R, ih = H - T - B;
+  const peak = Math.max(4, ...rows.map(r => Math.max(r.predictedDemand, r.capacityHours))), top = Math.ceil(peak / 4) * 4;
+  const y = v => T + ih - ih * v / top, slot = iw / rows.length, bw = Math.min(46, slot * .56);
+  const ticks = [0, 1, 2, 3, 4].map(i => top * i / 4);
+  const grid = ticks.map(t => `<line class="dc-grid" x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}"/><text class="dc-ax" x="${L - 6}" y="${y(t) + 3}" text-anchor="end">${Math.round(t)}</text>`).join('');
+  const bars = rows.map((r, i) => {
+    const cx = L + slot * (i + .5), within = Math.min(r.predictedDemand, r.capacityHours), over = Math.max(0, r.predictedDemand - r.capacityHours);
+    return `<g><title>${esc(dayLabel(r.date))}: demand ${r.predictedDemand} h, capacity ${r.capacityHours} h, deficit ${r.deficitHours} h</title>
+      <rect class="dc-ok" x="${cx - bw / 2}" y="${y(within)}" width="${bw}" height="${Math.max(0, y(0) - y(within))}"/>
+      ${over ? `<rect class="dc-over" x="${cx - bw / 2}" y="${y(r.predictedDemand)}" width="${bw}" height="${y(within) - y(r.predictedDemand)}"/>` : ''}
+      <text class="dc-val" x="${cx}" y="${y(r.predictedDemand) - 5}" text-anchor="middle">${r.predictedDemand}</text>
+      <line class="dc-cap" x1="${cx - slot * .46}" x2="${cx + slot * .46}" y1="${y(r.capacityHours)}" y2="${y(r.capacityHours)}"/>
+      <text class="dc-ax" x="${cx}" y="${H - 22}" text-anchor="middle">${esc(dayLabel(r.date).split(' ')[0])}</text>
+      <text class="dc-ax" x="${cx}" y="${H - 9}" text-anchor="middle">${esc(dayLabel(r.date).split(' ').slice(1).join(' '))}</text></g>`;
+  }).join('');
+  return `<svg class="dchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Predicted demand and available capacity in hours per day">${grid}${bars}</svg>`;
+}
+
+function recCard(r, onDecide) {
+  const nums = [['Predicted demand', r.predictedDemand, 'h'], ['Capacity', r.capacityHours, 'h'], ['Deficit', r.deficitHours, 'h']].filter(n => n[1] !== null && n[1] !== undefined);
+  const win = r.windowStart ? `<div class="rec-win">${ICON.clock}<span>${esc(fmtShort(r.windowStart))} – ${esc(fmtT(r.windowEnd))}</span></div>` : '';
+  const dev = r.equipment ? `${esc(r.equipment.title)} <small>${esc(r.equipment.inventoryNumber)}${r.equipment.location ? ' · ' + esc(r.equipment.location) : ''}</small>` : esc(r.equipmentType || '');
+  const alt = r.alternativeEquipment ? `<div class="rec-win">${ICON.equipment}<span>Alternative: ${esc(r.alternativeEquipment.title || '')} <small>${esc(r.alternativeEquipment.inventoryNumber || '')}</small></span></div>` : '';
+  const facts = Object.entries(r.factors || {}).map(([k, v]) => `<dt>${esc(humanKey(k))}</dt><dd>${esc(factorValue(v))}</dd>`).join('');
+  const decided = r.status === 'APPROVED' || r.status === 'REJECTED';
+  return `<article class="card rec" data-rec="${r.id}">
+    <div class="rec-h"><div>${badge(r.type)} ${badge(r.status)}</div><small>${esc(r.date ? dayLabel(r.date) : '')}</small></div>
+    <h3>${esc(r.title)}</h3><div class="rec-dev">${dev}</div>
+    <p class="rec-why">${esc(r.rationale)}</p>${win}${alt}
+    ${nums.length ? `<div class="rec-nums">${nums.map(n => `<div><b>${esc(n[1])}</b><small>${n[0]} (${n[2]})</small></div>`).join('')}</div>` : ''}
+    ${facts ? `<details class="rec-f"><summary>Factors used (${Object.keys(r.factors).length})</summary><dl class="kv">${facts}</dl></details>` : ''}
+    ${decided ? `<div class="rec-dec">${r.status === 'APPROVED' ? 'Approved' : 'Rejected'} by <b>${esc(r.decidedBy || 'administrator')}</b>${r.decidedAt ? ' · ' + esc(fmt(r.decidedAt)) : ''}${r.decisionNote ? `<br><i>${esc(r.decisionNote)}</i>` : ''}</div>`
+      : r.status === 'PENDING' ? `<div class="rec-act"><button class="btn" data-no="${r.id}">Reject</button><button class="btn primary" data-ok="${r.id}">Approve</button></div>` : ''}
+  </article>`;
+}
+
+function decisionModal(r, decision, done) {
+  const ok = decision === 'APPROVED';
+  modal(`<h2>${ok ? 'Approve' : 'Reject'} recommendation</h2><p class="sub">${esc(r.title)}</p>
+    ${ok && r.type === 'MAINTENANCE_WINDOW' ? '<p class="hint">Approving only records your decision. The equipment status is not changed - start the maintenance yourself after checking, because it cancels future bookings.</p>' : ''}
+    <label for="dnote">Note (optional)</label><textarea id="dnote" rows="3" maxlength="500" placeholder="Why did you decide so?"></textarea><div id="dnote-e"></div>
+    <div class="foot"><button class="btn" id="cx">Cancel</button><button class="btn ${ok ? 'primary' : 'danger'}" id="go">${ok ? 'Approve' : 'Reject'}</button></div>`, (m, close) => {
+    m.querySelector('#cx').onclick = close;
+    m.querySelector('#go').onclick = async () => {
+      m.querySelector('#go').disabled = true; m.querySelector('#dnote-e').innerHTML = '';
+      try { await api(`/demand/recommendations/${r.id}/decision`, 'POST', { decision, note: m.querySelector('#dnote').value.trim() || null }); close(); toast(ok ? 'Recommendation approved' : 'Recommendation rejected'); done(); }
+      catch (er) { if (er.handled) return; m.querySelector('#go').disabled = false; m.querySelector('#dnote-e').innerHTML = `<div class="alert">${esc(er.message)}</div>`; if (er.status === 409) setTimeout(() => { close(); done(); }, 1200); }
+    };
+  });
+}
+
+async function demand(view) {
+  let fc = null, recs = null, eqItems = [], running = false, banner = '';
+  const draw = () => {
+    const items = fc?.items ?? [], runs = fc?.runs ?? [], recItems = recs?.items ?? [];
+    const eqTypes = {}; eqItems.forEach(e => { const t = demandTypeOf(e.inventoryNumber); if (t && !eqTypes[t]) eqTypes[t] = e; });
+    const types = DEMAND_TYPES.filter(t => eqTypes[t] || items.some(i => i.equipmentType === t));
+    if (!types.includes(dem.type)) {   // open on the type with the largest expected deficit, because that is where the administrator has to act first
+      const worst = t => items.filter(i => i.equipmentType === t).reduce((n, i) => n + i.deficitHours, 0);
+      dem.type = types.reduce((best, t) => best === '' || worst(t) > worst(best) ? t : best, '');
+    }
+    const today = ymd(new Date());
+    const rows = items.filter(i => i.equipmentType === dem.type && i.date.slice(0, 10) >= (dem.runId ? '0000' : today)).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 7);
+    const all7 = items.filter(i => i.date.slice(0, 10) >= (dem.runId ? '0000' : today));
+    const deficit = rows.reduce((n, r) => n + r.deficitHours, 0), risky = rows.filter(r => ['DEFICIT', 'NO_CAPACITY', 'HIGH'].includes(r.risk)).length;
+    const peak = rows.reduce((m, r) => r.predictedDemand > (m?.predictedDemand ?? -1) ? r : m, null);
+    const meta = rows[0] || all7[0];
+    const pending = recItems.filter(r => r.status === 'PENDING'), decided = recItems.filter(r => r.status !== 'PENDING');
+    const shownRecs = dem.tab === 'PENDING' ? pending : decided;   // all types: the administrator decides on every measure, each card names its equipment
+    const stat = (l, n, sub, ico, cls = '') => `<div class="card stat ${cls}"><div class="top-row"><span class="l">${l}</span><span class="chip">${ico}</span></div><div class="n">${n}</div><div class="d">${sub}</div></div>`;
+    const origin = meta ? `<span class="badge b-synthetic">${esc(meta.dataSource === 'synthetic' ? 'Synthetic data' : label(meta.dataSource || 'unknown'))}</span> <small>${esc(label(meta.model || 'model'))} · ${esc(meta.modelVersion || '')}${meta.createdAt ? ' · computed ' + esc(fmt(meta.createdAt)) : ''}</small>` : '';
+
+    view.innerHTML = `<div class="page-head"><div><h1>Demand Forecast</h1><p class="sub">Expected demand for the next 7 days, capacity and recommended measures</p></div>
+      <div class="tools">${types.length ? `<select id="dm-type" aria-label="Equipment type" style="width:230px">${types.map(t => `<option value="${t}" ${t === dem.type ? 'selected' : ''}>${t}${eqTypes[t] ? ' – ' + esc(eqTypes[t].title) : ''}</option>`).join('')}</select>` : ''}
+        <button class="btn primary" id="dm-run" ${running ? 'disabled' : ''}>${ICON.pulse}<span class="lbl">${running ? 'Running forecast…' : 'Run forecast'}</span></button></div></div>
+      ${banner}
+      ${!items.length ? `<div class="card empty"><b>${running ? 'Computing the forecast…' : 'No forecast yet'}</b>${running ? 'This can take a few seconds.' : 'Press “Run forecast” to predict demand for the next 7 days. Not enough data? The forecast service needs the equipment types PC, LAP, PRN, ROB, ARD, RPI or MUL.'}</div>` : `
+      <div class="grid g4">${stat('Peak demand', peak ? peak.predictedDemand + ' h' : '–', peak ? esc(dayLabel(peak.date)) : 'no data', ICON.pulse)}
+        ${stat('Deficit (7 days)', deficit + ' h', deficit ? 'demand above capacity' : 'capacity is sufficient', ICON.clock, deficit ? 'bad' : '')}
+        ${stat('Days at risk', risky, 'of ' + rows.length + ' forecast days', ICON.report, risky ? 'warn' : '')}
+        ${stat('Pending measures', pending.length, 'waiting for your decision', ICON.list)}</div>
+      <div class="card sect"><div class="card-h">${ICON.demand}<div class="ttl"><h2>Predicted demand and capacity – ${esc(dem.type)}</h2><small>Hours per day. The forecast is the total demand, existing bookings are not added.</small></div>
+        <div class="right legend"><span><i class="l-ok"></i>Demand within capacity</span><span><i class="l-over"></i>Deficit</span><span><i class="l-cap"></i>Capacity</span></div></div>
+        ${rows.length ? demandChart(rows) : '<div class="empty"><b>No forecast for this type</b>Run the forecast again.</div>'}
+        <div class="origin">${origin}</div></div>
+      ${rows.length ? `<div class="card sect"><div class="tbl"><table><thead><tr><th>Day</th><th>Predicted demand</th><th>Capacity</th><th>Units</th><th>Deficit</th><th>Risk</th></tr></thead><tbody>${rows.map(r =>
+        `<tr><td><span class="nm">${esc(dayLabel(r.date))}</span></td><td>${r.predictedDemand} h</td><td>${r.capacityHours} h</td><td>${r.availableUnits ?? '–'}</td><td>${r.deficitHours} h</td><td>${badge(r.risk)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`}
+      <div class="sect"><div class="tabs" role="tablist"><button class="tab ${dem.tab === 'PENDING' ? 'active' : ''}" data-tab="PENDING">Recommendations (${pending.length})</button><button class="tab ${dem.tab === 'DECIDED' ? 'active' : ''}" data-tab="DECIDED">Decided (${decided.length})</button></div>
+        ${shownRecs.length ? `<div class="grid g2 recs">${shownRecs.map(r => recCard(r)).join('')}</div>` : `<div class="card empty"><b>${dem.tab === 'PENDING' ? 'No measures to decide' : 'No decisions yet'}</b>${dem.tab === 'PENDING' ? 'No intervention is needed right now.' : 'Approved and rejected measures stay here as history.'}</div>`}</div>
+      ${runs.length ? `<div class="card sect"><div class="card-h">${ICON.list}<div class="ttl"><h2>Forecast history</h2><small>Last ${runs.length} runs. Pick a run to see the forecast exactly as it was.</small></div>
+        <div class="right">${dem.runId ? '<button class="btn" id="dm-latest">Show latest</button>' : ''}</div></div>
+        <div class="tbl"><table><thead><tr><th>Computed</th><th>Types</th><th>Model</th><th>Data</th><th></th></tr></thead><tbody>${runs.map(r =>
+          `<tr class="${r.runId === dem.runId ? 'cur' : ''}"><td>${esc(fmt(r.createdAt))}</td><td>${esc((r.types || []).join(', '))}</td><td>${esc(label(r.model || ''))} ${esc(r.modelVersion || '')}</td><td>${esc(r.dataSource || '')}</td>
+          <td><button class="btn" data-run="${esc(r.runId)}">${r.runId === dem.runId ? 'Viewing' : 'View'}</button></td></tr>`).join('')}</tbody></table></div></div>` : ''}
+      <p class="foot-note">The results come from a model trained on synthetic data. They demonstrate the simulation and do not confirm accuracy in a real laboratory.</p>`;
+
+    view.querySelector('#dm-type')?.addEventListener('change', e => { dem.type = e.target.value; draw(); });
+    view.querySelector('#dm-run').onclick = run;
+    view.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { dem.tab = b.dataset.tab; draw(); });
+    view.querySelectorAll('[data-run]').forEach(b => b.onclick = async () => { dem.runId = b.dataset.run; await load(); draw(); });
+    view.querySelector('#dm-latest')?.addEventListener('click', async () => { dem.runId = ''; await load(); draw(); });
+    view.querySelectorAll('[data-ok],[data-no]').forEach(b => b.onclick = () => {
+      const id = Number(b.dataset.ok || b.dataset.no), r = recItems.find(x => x.id === id);
+      if (r) decisionModal(r, b.dataset.ok ? 'APPROVED' : 'REJECTED', async () => { await load(); draw(); });
+    });
+  };
+
+  const load = async () => {
+    [fc, recs] = await Promise.all([api('/demand/forecasts?days=14' + (dem.runId ? '&runId=' + encodeURIComponent(dem.runId) : '')), api('/demand/recommendations')]);
+  };
+  const run = async () => {
+    running = true; banner = ''; dem.runId = ''; draw();
+    try {
+      const ids = eqItems.filter(e => demandTypeOf(e.inventoryNumber)).map(e => e.id);
+      await api('/demand/forecast', 'POST', { days: 7, ...(ids.length ? { equipmentIds: ids } : {}) });
+      toast('Forecast saved');
+    } catch (er) {
+      if (er.handled) return;
+      banner = er.extra?.mlUnavailable
+        ? `<div class="alert warn" role="alert"><b>The forecast service is not available.</b> ${esc(er.message)}${fc?.items?.length ? ' The last saved forecast is shown below.' : ''}</div>`
+        : `<div class="alert" role="alert">${esc(er.message)}</div>`;
+    }
+    running = false;
+    try { await load(); } catch (e) { if (e.handled) return; }
+    draw();
+  };
+
+  try {
+    const [, eq] = await Promise.all([load(), api('/equipment?pageSize=60&sort=name').then(d => { eqItems = d.items; }, () => { })]);
+  } catch (e) { if (!e.handled) loadFailed(view); return; }
+  draw();
 }
 
 /* ---------- rules & help (students) ---------- */

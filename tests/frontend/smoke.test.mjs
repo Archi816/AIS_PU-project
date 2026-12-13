@@ -30,7 +30,7 @@ async function waitFor(fn, ms = 2000) { const t = Date.now(); while (!fn()) { if
 
 const TITLES = {
   ADMIN: [['#/dashboard', 'Equipment Availability'], ['#/equipment', 'Equipment'], ['#/calendar', 'Calendar'], ['#/bookings', 'Bookings'], ['#/repairs', 'Repair Requests'], ['#/inventory', 'Inventory'], ['#/students', 'Students'],
-          ['#/reports', 'Reports'], ['#/notifications', 'Notifications'], ['#/profile', 'Profile']],
+          ['#/reports', 'Reports'], ['#/demand', 'Demand Forecast'], ['#/notifications', 'Notifications'], ['#/profile', 'Profile']],
   STUDENT: [['#/dashboard', 'Equipment Availability'], ['#/equipment', 'Equipment'], ['#/calendar', 'Calendar'], ['#/bookings', 'My Bookings'], ['#/repairs', 'Report Issue'],
             ['#/notifications', 'Notifications'], ['#/profile', 'Profile'], ['#/help', 'Rules & Help']]
 };
@@ -44,14 +44,14 @@ for (const role of ['ADMIN', 'STUDENT']) {
       assert.equal(w.__xss, undefined, 'script injection must not run');
       assert.equal(d.querySelector('#view img:not(.photo)'), null, 'user text must be escaped');
       assert.equal(d.querySelector('#view [onerror]'), null, 'no injected handlers');
-      assert.equal(d.querySelectorAll('.nav a').length, role === 'ADMIN' ? 10 : 8);
+      assert.equal(d.querySelectorAll('.nav a').length, role === 'ADMIN' ? 11 : 8);
       assert.equal(d.querySelectorAll('.nav a.active').length, 1);
     });
   }
 }
 
 test('STUDENT cannot open admin-only pages, ADMIN has no student help page', async () => {
-  for (const hash of ['#/students', '#/inventory', '#/reports']) {
+  for (const hash of ['#/students', '#/inventory', '#/reports', '#/demand']) {
     const { d } = await boot('STUDENT', hash);
     assert.equal(d.querySelector('#view h1').textContent, 'Equipment Availability');
   }
@@ -152,7 +152,8 @@ test('STUDENT equipment: book dialog shows slots, Escape closes it', async () =>
   const { w, d } = await boot('STUDENT', '#/equipment');
   d.querySelector('[data-act="book"]').click();
   await waitFor(() => d.querySelectorAll('.slot').length === 12);
-  assert.equal(d.querySelectorAll('.slot:disabled').length, 3);   // 'taken' slots are disabled
+  assert.equal(d.querySelectorAll('.slot:disabled').length, 0);   // 'taken' slots stay clickable: they open the alternatives (demand module)
+  assert.equal(d.querySelectorAll('.slot.taken').length, 3);
   assert.ok(d.querySelector('.modal[role="dialog"]'));
   d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape' }));
   assert.equal(d.querySelector('.ov'), null);
