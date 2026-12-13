@@ -108,9 +108,30 @@ The performance of the regression models is evaluated using a standard set of me
 - `ml.ipynb` — Jupyter Notebook used for model training and evaluation.
 - `models/` — Directory containing the trained models.
 
-## 3. 
+## 3. Recommended Measures
 
-...
+The system generates three types of recommendations based on demand forecasts and equipment capacity:
+
+| Recommendation Type | Condition | Description |
+|---|---|---|
+| `ALTERNATIVE` | Demand is HIGH or DEFICIT | Suggests alternative booking dates or compatible equipment with available capacity. |
+| `MAINTENANCE_WINDOW` | Demand is LOW | Identifies suitable time windows for preventive maintenance when equipment utilization is low. |
+| `CAPACITY_INCREASE` | Deficit occurs on at least 3 days | Suggests increasing equipment capacity by adding or relocating equipment. |
+
+### Decision Factors
+
+The recommendation logic considers the following factors:
+
+- **Capacity and Risk:** Compares predicted demand with available capacity to identify shortages and periods of high equipment utilization.
+- **Time:** Considers available booking slots, waiting times and suitable maintenance windows.
+- **Priority:** Considers the priority of open repair requests when selecting maintenance windows.
+- **Cost:** Estimates the cost of additional equipment when unit cost information is configured.
+
+### Recommendation Justification
+
+Each recommendation includes a justification (`rationale`) and supporting factors (`factors`), explaining why the measure was proposed. The system also stores the forecast values used in the decision, including predicted demand, available capacity and expected deficit.
+
+An administrator can approve or reject each recommendation and provide an optional note. The decision, administrator and timestamp are stored for further reference.
 
 ## 4. Integration, Frontend Presentation & System Testing
 

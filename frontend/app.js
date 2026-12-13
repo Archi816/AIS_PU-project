@@ -619,7 +619,7 @@ async function repairs(view) {
       }).join('');
       return `<div class="ai"><b>AI preliminary report</b> <small>(requires technician review)</small>
         ${ul('Symptoms', p.symptoms)}${ul('Possible causes', p.possible_causes)}${ul('Recommended checks', p.recommended_checks)}${ul('Missing information', p.missing_information)}
-        ${src ? `<div style="margin-top:6px"><b>Documentation sources</b></div><ul>${src}</ul>` : '<div style="margin-top:6px"><small>No documentation sources were cited - the report is based on general knowledge.</small></div>'}${again}</div>`;
+        // ${src ? `<div style="margin-top:6px"><b>Documentation sources</b></div><ul>${src}</ul>` : '<div style="margin-top:6px"><small>No documentation sources were cited - the report is based on general knowledge.</small></div>'}${again}</div>`;
     };
     const actions = r => {
       if (!isAdmin() || r.status === 'CLOSED') return '';
