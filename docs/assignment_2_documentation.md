@@ -112,6 +112,71 @@ The performance of the regression models is evaluated using a standard set of me
 
 ...
 
-## 4.
+## 4. Integration, Frontend Presentation & System Testing
 
-...
+**Objective:** Connect the module with the existing system, display the results in the frontend, store them in the database, and verify the complete solution.
+
+### Data Flow
+
+The browser communicates only with the C# backend (`/api/demand/*`). The backend calls the Python ML service (`POST /api/v1/demand/forecast`, authenticated with a shared service key), compares the predicted demand with the capacity of the equipment in the LEMS database, stores the forecast and the recommendations in the Ops database, and returns them to the frontend.
+
+1. The administrator starts a 7-day forecast on the **Demand Forecast** page.
+2. The backend collects the equipment, their status, bookings and maintenance windows.
+3. The ML service returns the predicted daily demand per equipment type (Random Forest, `v1`, synthetic data).
+4. The backend calculates capacity (units × 12 opening hours), deficit and risk (`DEFICIT`, `HIGH`, `NORMAL`, `LOW`, `NO_CAPACITY`) and prepares recommendations.
+5. The forecast and the recommendations are saved; the frontend shows them.
+6. The administrator approves or rejects each recommendation; the decision (who, when, note) is saved.
+
+The process, including the "no action needed" branch and the case "ML service unavailable", is described in BPMN: [`LEMS-demand-forecast.bpmn`](LEMS-demand-forecast.bpmn).
+
+![BPMN](assets/demand_bpmn.png)
+
+### Frontend: Demand Forecast Page
+
+The page is available only to administrators (*Admin → Demand Forecast*).
+
+![Demand Forecast](assets/demand_forecast.png)
+
+- **Equipment selection and forecast start.** The forecast is calculated per equipment type for the next 7 days.
+- **Chart.** Predicted demand per day is compared with the available capacity (dashed line); the part of demand above capacity (the deficit) is highlighted. A table with the same values and the risk of every day is shown below the chart.
+- **Origin of the data.** The page shows the data source (*Synthetic data*), the model, its version and the time of the calculation.
+- **Recommendations.** Every recommendation has a type (alternative time or device, maintenance window, capacity increase), a reason, the numbers it is based on, the factors that influenced it, and the buttons *Approve* and *Reject* with an optional note. Decided recommendations are kept with the author of the decision.
+- **History.** Previous forecast runs can be opened and compared with the latest one.
+- **States.** Loading, no forecast yet / not enough data, ML service unavailable and other errors are shown with a clear message.
+
+![Decision](assets/demand_decision.png)
+
+If the ML service is not available, a warning is shown, the last saved forecast stays visible, and all other functions of LEMS, including reservations, keep working.
+
+![ML unavailable](assets/demand_ml_down.png)
+
+### Frontend: Alternatives for the Student
+
+When a student selects a time slot that is already taken, the booking dialog offers alternatives: other free hours of the same equipment and free, compatible equipment at the same hour. The student can continue with a single click. The attempt is also recorded as unmet demand. Regular reservations are not affected.
+
+![Alternatives](assets/demand_student_alternatives.png)
+
+### System Testing
+
+Automated tests cover the new functionality at two levels:
+
+- **Frontend (63 tests, `tests/frontend`).** The real `app.js` runs in jsdom against a mocked API: rendering of the page, chart and table, recommendation cards, approval and rejection, error of an already decided recommendation, ML outage with the last forecast retained, empty state, escaping of untrusted text, and the alternatives for the student.
+- **Backend integration scenarios (`tests/backend/DemandScenarioTests.cs`).** Each scenario of the assignment runs through the real HTTP API and both databases; only the ML service is replaced by an in-memory fake.
+
+| Scenario | Expected result | Test |
+| --- | --- | --- |
+| High demand | Alternative terms or devices are recommended and offered to the student | `Scenario1_high_demand_gives_alternative_terms_or_equipment` |
+| Low demand and free time | A maintenance window that does not overlap any booking is proposed | `Scenario2_low_demand_and_free_time_proposes_a_maintenance_window` |
+| Repeated deficit | An increase of capacity is recommended | `Scenario3_repeated_deficit_recommends_more_capacity` |
+| ML service outage | Reservations keep working, a clear error is returned | `Scenario4_ml_outage_keeps_bookings_working_and_gives_a_readable_error` |
+| Approval | The decision and the forecast are stored in the database | `Scenario5_approval_stores_the_decision_and_the_forecast_in_the_database` |
+
+The result of the last run: frontend 63 of 63, backend 62 of 62 tests passed. The complete system was also started with `docker compose up --build` and the page was verified manually.
+
+### Limitations
+
+- The data and the model are synthetic, so the results demonstrate the functionality and do not confirm accuracy in a real laboratory.
+- The forecast is calculated per equipment type, not per physical device.
+- The training data simulate several units per type, while the development inventory contains one unit per type; the page therefore reports a permanent deficit.
+
+More details of the frontend part, including how to run the system and the tests, are in [`demand-frontend.md`](demand-frontend.md).
